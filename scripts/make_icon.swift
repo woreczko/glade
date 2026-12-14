@@ -32,7 +32,7 @@ func whiteTile() {
 }
 
 /// Glass: blurred copy of `back` seen through `front`, pale tint, light rim.
-func glass(back: NSBitmapImageRep, front: NSBezierPath, tint: NSColor, blur: CGFloat = 20) {
+func glass(back: NSBitmapImageRep, front: NSBezierPath, tint: NSColor, blur: CGFloat = 26) {
     let ci = CIImage(bitmapImageRep: back)!
     let blurred = ci.clampedToExtent().applyingGaussianBlur(sigma: blur).cropped(to: ci.extent)
     let cg = CIContext().createCGImage(blurred, from: ci.extent)!
@@ -59,17 +59,17 @@ let blue = c(0.12, 0.36, 1), teal = c(0.1, 0.75, 0.7), green = c(0.2, 0.72, 0.38
 do {
     let back = newRep()
     draw(back) {
-        NSGradient(colors: [c(0.3, 0.55, 1), blue])!.draw(in: NSBezierPath(roundedRect: NSRect(x: 395, y: 385, width: 360, height: 360), xRadius: 100, yRadius: 100), angle: -90)
+        NSGradient(colors: [c(0.3, 0.55, 1), blue])!.draw(in: NSBezierPath(roundedRect: NSRect(x: 357, y: 357, width: 475, height: 475), xRadius: 132, yRadius: 132), angle: -90)
     }
     let rep = newRep()
     draw(rep) {
         whiteTile()
         NSGraphicsContext.current!.cgContext.draw(back.cgImage!, in: CGRect(x: 0, y: 0, width: S, height: S))
-        let front = NSBezierPath(roundedRect: NSRect(x: 270, y: 260, width: 360, height: 360), xRadius: 100, yRadius: 100)
+        let front = NSBezierPath(roundedRect: NSRect(x: 192, y: 192, width: 475, height: 475), xRadius: 132, yRadius: 132)
         glass(back: back, front: front, tint: c(0.55, 0.68, 1, 0.42))
         // A 2×2 of rounded app tiles on the glass.
-        let t: CGFloat = 104, gap: CGFloat = 34
-        let start = NSPoint(x: 270 + (360 - (t * 2 + gap)) / 2, y: 260 + (360 - (t * 2 + gap)) / 2)
+        let t: CGFloat = 137, gap: CGFloat = 45
+        let start = NSPoint(x: 192 + (475 - (t * 2 + gap)) / 2, y: 192 + (475 - (t * 2 + gap)) / 2)
         let tileShadow = NSShadow()
         tileShadow.shadowColor = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.6, alpha: 0.22)
         tileShadow.shadowBlurRadius = 10; tileShadow.shadowOffset = NSSize(width: 0, height: -3)
@@ -77,7 +77,7 @@ do {
         for i in 0..<4 {
             let r = NSRect(x: start.x + CGFloat(i % 2) * (t + gap), y: start.y + CGFloat(i / 2) * (t + gap), width: t, height: t)
             NSColor.white.withAlphaComponent(0.95).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 30, yRadius: 30).fill()
+            NSBezierPath(roundedRect: r, xRadius: 40, yRadius: 40).fill()
         }
     }
     save(rep, out)
