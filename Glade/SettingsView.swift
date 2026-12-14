@@ -57,21 +57,10 @@ struct SettingsView: View {
 
             HStack(spacing: 0) {
                 ForEach(SettingsTab.allCases) { t in
-                    Button {
+                    TabButton(tab: t, selected: tab == t) {
                         tab = t
                         onResize(t.height)
-                    } label: {
-                        VStack(spacing: 5) {
-                            TabIcon(tab: t).frame(width: 24, height: 24)
-                            Text(t.title).font(.system(size: 11.5))
-                        }
-                        .frame(width: 72, height: 54)
-                        .foregroundStyle(tab == t ? Color.accentColor : Color.secondary)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(tab == t ? Color.primary.opacity(0.06) : .clear))
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.top, 2)
@@ -112,6 +101,31 @@ struct SettingsView: View {
 
 // MARK: - Tab icons
 
+/// One tab: no box around it; the whole 72×54 area reacts, and the icon lights up
+/// when the pointer is over it or the tab is open.
+private struct TabButton: View {
+    let tab: SettingsTab
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                TabIcon(tab: tab).frame(width: 24, height: 24)
+                    .foregroundStyle(selected || hovering ? Color.accentColor : Color.secondary)
+                    .scaleEffect(hovering && !selected ? 1.08 : 1)
+                Text(tab.title).font(.system(size: 11.5))
+                    .foregroundStyle(selected ? Color.accentColor : hovering ? Color.primary : Color.secondary)
+            }
+            .frame(width: 72, height: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
+    }
+}
+
 /// Our own tab icons: simple, solid one-color glyphs drawn on a 20-point canvas.
 private struct TabIcon: View {
     let tab: SettingsTab
@@ -143,10 +157,10 @@ private struct TabIcon: View {
                     CardShape().fill(style: FillStyle(eoFill: true))
                     SparkleShape().frame(width: 8, height: 8).offset(y: 1.6)
                 }
-            case .about:     // a card with our initial
+            case .about:     // a card with an "i"
                 ZStack {
                     CardShape().fill(style: FillStyle(eoFill: true))
-                    Text("G").font(.system(size: 9.5, weight: .heavy, design: .rounded)).offset(y: 1.4)
+                    Text("i").font(.system(size: 10, weight: .heavy, design: .rounded)).offset(y: 1.4)
                 }
             }
         }
@@ -291,18 +305,29 @@ private struct Switch: View {
     }
 }
 
+/// The one button style of the settings window: a thin capsule outline, optionally with a symbol.
 private struct SmallButton: View {
     let title: String
+    var icon: String? = nil
     var role: ButtonRole? = nil
     let action: () -> Void
+    @State private var hovering = false
+
     var body: some View {
+        let tint = role == .destructive ? Color.red : Color.primary
         Button(role: role, action: action) {
-            Text(L(title)).font(.system(size: 13))
-                .foregroundStyle(role == .destructive ? Color.red : Color.primary)
-                .padding(.horizontal, 10).frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.09)))
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.system(size: 13)) }
+                Text(L(title)).font(.system(size: 13))
+            }
+            .foregroundStyle(tint)
+            .padding(.horizontal, icon == nil ? 11 : 9).frame(height: 24)
+            .background(Capsule().fill(tint.opacity(hovering ? 0.07 : 0)))
+            .overlay(Capsule().strokeBorder(tint.opacity(0.3)))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -492,15 +517,7 @@ private struct GeneralFooter: View {
             .padding(.horizontal, 22).frame(height: 46)
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
             HStack(spacing: 8) {
-                Button { controller.restart() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.clockwise.circle").font(.system(size: 13))
-                        Text("Uruchom ponownie").font(.system(size: 13))
-                    }
-                    .padding(.horizontal, 8).frame(height: 24)
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.3)))
-                }
-                .buttonStyle(.plain)
+                SmallButton(title: "Uruchom ponownie", icon: "arrow.clockwise.circle") { controller.restart() }
                 Spacer()
                 SmallButton(title: "Zakończ") { NSApp.terminate(nil) }
             }
@@ -907,9 +924,8 @@ private struct AboutTab: View {
                     .buttonStyle(.plain).foregroundStyle(Color.accentColor)
             }
             Row(title: "Projekt", divider: false) {
-                Button("~/Developer/Glade") {
-                    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer/Glade")
-                    NSWorkspace.shared.open(dir)
+                Button("github.com/woreczko/glade") {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/woreczko/glade")!)
                 }
                 .buttonStyle(.plain).foregroundStyle(Color.accentColor)
             }
@@ -936,15 +952,10 @@ private struct AboutFooter: View {
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
             HStack(spacing: 0) {
                 Spacer()
-                HStack(spacing: 0) {
-                    Button("Sprawdź aktualizacje") { Updates.check() }.padding(.horizontal, 10)
-                    Rectangle().fill(Color.primary.opacity(0.2)).frame(width: 1, height: 13)
-                    Button("Uruchom ponownie") { controller.restart() }.padding(.horizontal, 10)
+                HStack(spacing: 8) {
+                    SmallButton(title: "Sprawdź aktualizacje", icon: "arrow.down.circle") { Updates.check() }
+                    SmallButton(title: "Uruchom ponownie", icon: "arrow.clockwise.circle") { controller.restart() }
                 }
-                .font(.system(size: 13))
-                .buttonStyle(.plain)
-                .frame(height: 26)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.09)))
             }
             .padding(.horizontal, 22).frame(height: 54)
         }
