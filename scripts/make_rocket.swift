@@ -62,7 +62,7 @@ rim.lineWidth = 4; rim.stroke()
 
 // Rocket: one flat dark silhouette, pointing to the upper right.
 ctx.saveGState()
-ctx.translateBy(x: 505, y: 490)
+ctx.translateBy(x: 534, y: 532)
 ctx.rotate(by: -.pi / 4)
 
 let hull = NSBezierPath()
