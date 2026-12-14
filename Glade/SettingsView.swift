@@ -62,7 +62,7 @@ struct SettingsView: View {
                         onResize(t.height)
                     } label: {
                         VStack(spacing: 5) {
-                            TabIcon(tab: t).frame(width: 24, height: 24).opacity(tab == t ? 1 : 0.8)
+                            TabIcon(tab: t).frame(width: 24, height: 24)
                             Text(t.title).font(.system(size: 11.5))
                         }
                         .frame(width: 72, height: 54)
@@ -112,79 +112,87 @@ struct SettingsView: View {
 
 // MARK: - Tab icons
 
-/// Our own tab icons, glassy and layered: a solid blue shape behind a frosted pane
-/// that shows it softly blurred. Drawn on a 24-point canvas.
+/// Our own tab icons: simple, solid one-color glyphs drawn on a 20-point canvas.
 private struct TabIcon: View {
     let tab: SettingsTab
 
     var body: some View {
-        switch tab {
-        case .general:   // a switch
-            GlassIcon(back: Circle(), backRect: r(13, 2, 10, 10),
-                      front: Capsule(), frontRect: r(1, 7, 19, 10)) {
-                Circle().fill(.white).frame(width: 7, height: 7).offset(x: 2.5, y: 8.5)
-            }
-        case .interface: // two cards, one tilted
-            GlassIcon(back: RoundedRectangle(cornerRadius: 3.5, style: .continuous).rotation(.degrees(10)),
-                      backRect: r(10, 2, 12, 13),
-                      front: RoundedRectangle(cornerRadius: 3.5, style: .continuous), frontRect: r(2, 8, 13, 14)) {
-                Capsule().fill(.white).frame(width: 7, height: 2).offset(x: 5, y: 17)
-            }
-        case .apps:      // a grid of apps
-            GlassIcon(back: RoundedRectangle(cornerRadius: 3.5, style: .continuous), backRect: r(10, 1, 13, 13),
-                      front: RoundedRectangle(cornerRadius: 4, style: .continuous), frontRect: r(1, 8, 15, 15)) {
-                ForEach(0..<4) { i in
-                    Circle().fill(.white).frame(width: 3.2, height: 3.2)
-                        .offset(x: 5 + CGFloat(i % 2) * 5, y: 12 + CGFloat(i / 2) * 5)
+        Group {
+            switch tab {
+            case .general:   // a hex nut
+                NutShape().fill(style: FillStyle(eoFill: true))
+            case .interface: // a sun with dotted rays
+                ZStack {
+                    Circle().frame(width: 8.5, height: 8.5)
+                    ForEach(0..<8) { i in
+                        Circle().frame(width: 2.4, height: 2.4)
+                            .offset(y: -8).rotationEffect(.degrees(Double(i) * 45))
+                    }
+                }
+            case .apps:      // a card with a grid of dots
+                ZStack {
+                    CardShape().fill(style: FillStyle(eoFill: true))
+                    Grid(horizontalSpacing: 2.6, verticalSpacing: 2.6) {
+                        GridRow { dot; dot }
+                        GridRow { dot; dot }
+                    }
+                    .offset(y: 1.6)
+                }
+            case .advanced:  // a card with a sparkle
+                ZStack {
+                    CardShape().fill(style: FillStyle(eoFill: true))
+                    SparkleShape().frame(width: 8, height: 8).offset(y: 1.6)
+                }
+            case .about:     // a card with our initial
+                ZStack {
+                    CardShape().fill(style: FillStyle(eoFill: true))
+                    Text("G").font(.system(size: 9.5, weight: .heavy, design: .rounded)).offset(y: 1.4)
                 }
             }
-        case .advanced:  // a key card
-            GlassIcon(back: RoundedRectangle(cornerRadius: 2.5, style: .continuous), backRect: r(9, 3, 14, 11),
-                      front: RoundedRectangle(cornerRadius: 2.5, style: .continuous), frontRect: r(1, 9, 16, 12)) {
-                Text("⌘").font(.system(size: 7.5, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 16, height: 12).offset(x: 1, y: 9)
-            }
-        case .about:     // two circles and a leaf
-            GlassIcon(back: Circle(), backRect: r(10, 4, 13, 13),
-                      front: Circle(), frontRect: r(1, 4, 15, 15)) {
-                Image(systemName: "leaf.fill").font(.system(size: 6.5, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 15, height: 15).offset(x: 1, y: 4)
-            }
         }
+        .frame(width: 20, height: 20)
     }
 
-    private func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
+    private var dot: some View { Circle().frame(width: 3, height: 3) }
 }
 
-private struct GlassIcon<Back: Shape, Front: Shape, Mark: View>: View {
-    let back: Back
-    let backRect: CGRect
-    let front: Front
-    let frontRect: CGRect
-    @ViewBuilder let mark: Mark
-
-    static var blue: Color { Color(red: 0.1, green: 0.25, blue: 0.97) }
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            backShape
-            // The frosted pane: pale tint, the back shape blurred through it, a fine light edge.
-            ZStack(alignment: .topLeading) {
-                Color(red: 0.71, green: 0.76, blue: 1)
-                backShape.blur(radius: 2.6).opacity(0.9)
-            }
-            .frame(width: 24, height: 24, alignment: .topLeading)
-            .mask(alignment: .topLeading) { placed(front, frontRect) }
-            placed(front.stroke(.white.opacity(0.45), lineWidth: 0.6), frontRect)
-            mark
-        }
-        .frame(width: 24, height: 24, alignment: .topLeading)
+/// A rounded square outline with a heavier top edge, like a little window or calendar page.
+private struct CardShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 5.5, style: .continuous)
+        let inner = CGRect(x: rect.minX + 3, y: rect.minY + 6, width: rect.width - 6, height: rect.height - 9)
+        p.addPath(Path(roundedRect: inner, cornerRadius: 3, style: .continuous))
+        return p
     }
+}
 
-    private var backShape: some View { placed(back.fill(Self.blue), backRect) }
+private struct NutShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY), r = rect.width * 0.48
+        var p = Path()
+        for i in 0..<6 {
+            let a = Double(i) * .pi / 3
+            let pt = CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
+            i == 0 ? p.move(to: pt) : p.addLine(to: pt)
+        }
+        p.closeSubpath()
+        let hole = rect.width * 0.19
+        p.addEllipse(in: CGRect(x: c.x - hole, y: c.y - hole, width: hole * 2, height: hole * 2))
+        return p
+    }
+}
 
-    private func placed<V: View>(_ v: V, _ rect: CGRect) -> some View {
-        v.frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
+/// A four-pointed star.
+private struct SparkleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY), r = rect.width / 2, k = r * 0.22
+        var p = Path()
+        p.move(to: CGPoint(x: c.x, y: c.y - r))
+        p.addQuadCurve(to: CGPoint(x: c.x + r, y: c.y), control: CGPoint(x: c.x + k, y: c.y - k))
+        p.addQuadCurve(to: CGPoint(x: c.x, y: c.y + r), control: CGPoint(x: c.x + k, y: c.y + k))
+        p.addQuadCurve(to: CGPoint(x: c.x - r, y: c.y), control: CGPoint(x: c.x - k, y: c.y + k))
+        p.addQuadCurve(to: CGPoint(x: c.x, y: c.y - r), control: CGPoint(x: c.x - k, y: c.y - k))
+        return p
     }
 }
 
@@ -264,9 +272,23 @@ private struct ValueMenu<T: Hashable>: View {
     }
 }
 
+/// Our own small switch: drawn in SwiftUI, so it keeps its place when a tab opens.
 private struct Switch: View {
     @Binding var isOn: Bool
-    var body: some View { Toggle("", isOn: $isOn).toggleStyle(.switch).controlSize(.small).labelsHidden() }
+    var body: some View {
+        Capsule()
+            .fill(isOn ? Color.accentColor : Color.primary.opacity(0.13))
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Circle().fill(.white).padding(1.5)
+                    .shadow(color: .black.opacity(0.22), radius: 0.8, y: 0.5)
+            }
+            .frame(width: 32, height: 18)
+            .contentShape(Capsule())
+            .onTapGesture { withAnimation(.spring(duration: 0.22)) { isOn.toggle() } }
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(isOn ? "1" : "0")
+    }
 }
 
 private struct SmallButton: View {
