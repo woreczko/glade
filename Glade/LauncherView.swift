@@ -113,7 +113,7 @@ struct LauncherView: View {
                             .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
                     } else {
                         ResultsGrid(items: Array(controller.results().prefix(m.perPage)), metrics: m,
-                                    selected: state.selected, controller: controller)
+                                    selected: state.selected, controller: controller, renderTick: state.renderTick)
                             .equatable()
                     }
                 }
@@ -302,7 +302,8 @@ struct PagerStrip: View, Equatable {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 EntryCell(entry: entry, style: style, metrics: metrics, controller: controller,
                           folders: folders, hiddenForDrag: draggingID == entry.id,
-                          isMergeTarget: mergeTargetID == entry.id, showDelete: optionHeld)
+                          isMergeTarget: mergeTargetID == entry.id, showDelete: optionHeld,
+                          renderTick: renderTick)
                     .position(metrics.center(index))
             }
         }
@@ -315,9 +316,10 @@ struct ResultsGrid: View, Equatable {
     let metrics: GridMetrics
     let selected: Int
     let controller: LauncherController
+    let renderTick: Int
 
     static func == (a: ResultsGrid, b: ResultsGrid) -> Bool {
-        a.items == b.items && a.metrics == b.metrics && a.selected == b.selected
+        a.items == b.items && a.metrics == b.metrics && a.selected == b.selected && a.renderTick == b.renderTick
     }
 
     var body: some View {
@@ -334,7 +336,7 @@ struct ResultsGrid: View, Equatable {
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 Image(nsImage: CellRenderer.shared.image(for: item, style: style))
-                    .resizable().interpolation(.high)
+                    .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                     .frame(width: style.size.width, height: style.size.height)
                     .background {
                         if index == selected {
@@ -362,6 +364,8 @@ struct EntryCell: View {
     let hiddenForDrag: Bool
     let isMergeTarget: Bool
     let showDelete: Bool
+    /// Changes when sharper bitmaps are ready, so the cell asks for its image again.
+    let renderTick: Int
 
     private var deletable: AppItem? {
         if case .app(let a) = entry, !a.isSystem { return a }
@@ -411,7 +415,7 @@ struct EntryCell: View {
         case .folder(let f): CellRenderer.shared.image(for: f, style: style)
         }
         // A bitmap from the previous size is shown scaled until the sharp one arrives.
-        return Image(nsImage: ns).resizable().interpolation(.high)
+        return Image(nsImage: ns).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
             .frame(width: style.size.width, height: style.size.height)
     }
 
@@ -482,7 +486,7 @@ struct FolderOverlay: View {
 
                 ForEach(Array(folder.apps.enumerated()), id: \.element.id) { i, app in
                     Image(nsImage: CellRenderer.shared.image(for: app, style: style))
-                        .resizable().interpolation(.high)
+                        .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                         .frame(width: style.size.width, height: style.size.height)
                         .contentShape(Rectangle())
                         .opacity(state.folderDragID == app.id ? 0.001 : 1)
