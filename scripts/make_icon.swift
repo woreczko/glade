@@ -21,15 +21,13 @@ func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor { 
 let tileRect = NSRect(x: 100, y: 100, width: 824, height: 824)
 let tileShape = NSBezierPath(roundedRect: tileRect, xRadius: 185, yRadius: 185)
 
-/// Pale sky-blue tile with a soft shadow.
+/// White tile with a soft shadow.
 func whiteTile() {
     let sh = NSShadow(); sh.shadowColor = .black.withAlphaComponent(0.22); sh.shadowBlurRadius = 26; sh.shadowOffset = NSSize(width: 0, height: -10)
     NSGraphicsContext.current!.saveGraphicsState(); sh.set(); NSColor.white.setFill(); tileShape.fill(); NSGraphicsContext.current!.restoreGraphicsState()
     NSGraphicsContext.current!.saveGraphicsState(); tileShape.addClip()
-    NSGradient(colors: [c(0.9, 0.95, 1), c(0.78, 0.86, 1)])!.draw(in: tileRect, angle: -90)
-    // A soft round blue glow behind the panes.
-    NSGradient(colors: [c(0.3, 0.5, 1, 0.6), c(0.4, 0.6, 1, 0.2), c(0.55, 0.7, 1, 0)], atLocations: [0, 0.55, 1], colorSpace: .sRGB)!
-        .draw(fromCenter: NSPoint(x: 512, y: 500), radius: 0, toCenter: NSPoint(x: 512, y: 500), radius: 400, options: [])
+    NSGradient(colors: [c(1, 1, 1), c(0.95, 0.96, 0.98)])!.draw(in: tileRect, angle: -90)
+
     NSGraphicsContext.current!.restoreGraphicsState()
 }
 
@@ -66,7 +64,7 @@ do {
         whiteTile()
         NSGraphicsContext.current!.cgContext.draw(back.cgImage!, in: CGRect(x: 0, y: 0, width: S, height: S))
         let front = NSBezierPath(roundedRect: NSRect(x: 270, y: 260, width: 360, height: 360), xRadius: 100, yRadius: 100)
-        glass(back: back, front: front, tint: c(0.82, 0.88, 1, 0.75))
+        glass(back: back, front: front, tint: c(0.74, 0.82, 1, 0.97))
         // A 2×2 of rounded app tiles on the glass.
         let t: CGFloat = 104, gap: CGFloat = 34
         let start = NSPoint(x: 270 + (360 - (t * 2 + gap)) / 2, y: 260 + (360 - (t * 2 + gap)) / 2)
