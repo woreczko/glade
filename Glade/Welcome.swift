@@ -7,6 +7,14 @@ struct Release { let version: String; let date: String; let items: [String] }
 
 /// Newest first. Add an entry here with every release.
 var RELEASES: [Release] {[
+    Release(version: "1.0.3", date: "14.12.2026", items: [
+        L("Opcja „Pokazuj w Docku”: klik w ikonę otwiera siatkę"),
+        L("Niebieska kropka przy nowo zainstalowanych aplikacjach"),
+        L("Strzałki chodzą po siatce, Enter otwiera"),
+        L("Wyszukiwanie wybacza literówki i zna angielskie nazwy"),
+        L("⌘-klik zaznacza kilka ikon, przeciągasz je razem"),
+        L("Mniej pamięci, gdy Glade długo czeka w tle"),
+    ]),
     Release(version: "1.0.2", date: "14.12.2026", items: [
         L("Karta powitalna i ta lista nowości"),
         L("Nowa ikona z dwiema szybkami, do wyboru jasna, ciemna albo systemowa"),

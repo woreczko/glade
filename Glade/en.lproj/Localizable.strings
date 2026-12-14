@@ -202,3 +202,11 @@
 "Zaokrąglenia ikon i folderów jak w macOS" = "Icon and folder corners shaped like macOS";
 "Pokazuj w Docku" = "Show in Dock";
 "Kliknięcie ikony w Docku otwiera siatkę, jak w starym Launchpadzie." = "Clicking the Dock icon opens the grid, like the old Launchpad.";
+
+/* 1.0.3 */
+"Opcja „Pokazuj w Docku”: klik w ikonę otwiera siatkę" = "“Show in Dock” option: clicking the icon opens the grid";
+"Niebieska kropka przy nowo zainstalowanych aplikacjach" = "A blue dot next to newly installed apps";
+"Strzałki chodzą po siatce, Enter otwiera" = "Arrow keys move around the grid, Return opens";
+"Wyszukiwanie wybacza literówki i zna angielskie nazwy" = "Search forgives typos and knows English names";
+"⌘-klik zaznacza kilka ikon, przeciągasz je razem" = "⌘-click selects several icons to drag together";
+"Mniej pamięci, gdy Glade długo czeka w tle" = "Less memory while Glade waits in the background";
