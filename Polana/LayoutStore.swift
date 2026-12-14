@@ -1,0 +1,326 @@
+import Foundation
+import Combine
+import SwiftUI
+
+nonisolated struct FolderItem: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let apps: [AppItem]
+}
+
+/// One spot on the grid: an app or a folder.
+nonisolated enum GridEntry: Identifiable, Hashable {
+    case app(AppItem)
+    case folder(FolderItem)
+
+    var id: String {
+        switch self {
+        case .app(let a): a.id
+        case .folder(let f): f.id
+        }
+    }
+
+    var isFolder: Bool { if case .folder = self { true } else { false } }
+}
+
+/// Keeps the order of icons, the folders and the hidden list, saved between launches.
+final class LayoutStore: ObservableObject {
+    @Published private(set) var entries: [GridEntry] = []
+    @Published private(set) var hiddenItems: [AppItem] = []
+    /// Every visible app, including those inside folders (for search).
+    @Published private(set) var allVisibleApps: [AppItem] = []
+
+    private var all: [String: AppItem] = [:]
+    private var order: [String] = []                   // top level: app ids and folder ids
+    private var folders: [String: SavedFolder] = [:]
+    private var hidden: Set<String> = []
+    private let fileURL: URL
+
+    private struct SavedFolder: Codable {
+        var name: String
+        var apps: [String]
+    }
+
+    private struct Saved: Codable {
+        var order: [String]
+        var hidden: [String]
+        var folders: [String: SavedFolder]?
+    }
+
+    /// Apple apps in the order the old Launchpad showed them on page one.
+    private static let appleOrder = [
+        "com.apple.AppStore", "com.apple.Safari", "com.apple.mail", "com.apple.AddressBook",
+        "com.apple.iCal", "com.apple.reminders", "com.apple.Notes", "com.apple.FaceTime",
+        "com.apple.Maps", "com.apple.PhotoBooth", "com.apple.Photos", "com.apple.Music",
+        "com.apple.podcasts", "com.apple.TV", "com.apple.VoiceMemos", "com.apple.weather",
+        "com.apple.stocks", "com.apple.iBooksX", "com.apple.clock", "com.apple.calculator",
+        "com.apple.freeform", "com.apple.Home", "com.apple.Siri", "com.apple.ScreenContinuity",
+        "com.apple.Passwords", "com.apple.systempreferences",
+    ]
+
+    static func isFolderID(_ id: String) -> Bool { id.hasPrefix("folder:") }
+
+    init() {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Polana", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        fileURL = dir.appendingPathComponent("layout.json")
+        if let data = try? Data(contentsOf: fileURL),
+           let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+            order = saved.order
+            hidden = Set(saved.hidden)
+            folders = saved.folders ?? [:]
+        }
+    }
+
+    // MARK: - Scanning
+
+    func refresh() {
+        apply(AppCatalog.scan())
+    }
+
+    /// Same as refresh, but the disk scan runs off the main thread so opening stays instant.
+    func refreshInBackground(then done: (() -> Void)? = nil) {
+        Task.detached(priority: .userInitiated) {
+            let scanned = AppCatalog.scan()
+            await MainActor.run {
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { self.apply(scanned) }
+                done?()
+            }
+        }
+    }
+
+    private func apply(_ scanned: [AppItem]) {
+        all = Dictionary(scanned.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let before = snapshot()
+
+        for (id, folder) in folders {
+            folders[id]?.apps = folder.apps.filter { all[$0] != nil }
+        }
+        order = order.filter { Self.isFolderID($0) ? folders[$0] != nil : all[$0] != nil }
+        let known = Set(order).union(folders.values.flatMap(\.apps))
+        let fresh = scanned.filter { !known.contains($0.id) }
+
+        if order.isEmpty && folders.isEmpty {
+            buildDefaultLayout(fresh)
+        } else {
+            order += fresh.sorted(by: Self.byName).map(\.id)
+        }
+        normalizeFolders()
+        rebuild()
+        if snapshot() != before { save() }
+    }
+
+    // MARK: - Editing
+
+    /// Move an entry to a slot among the visible entries (used while dragging).
+    func move(_ id: String, to index: Int) {
+        var visible = entries.map(\.id)
+        guard let from = visible.firstIndex(of: id) else { return }
+        let to = max(0, min(index, visible.count - 1))
+        guard from != to else { return }
+        visible.remove(at: from)
+        visible.insert(id, at: to)
+        let visibleSet = Set(visible)
+        order = visible + order.filter { !visibleSet.contains($0) }
+        rebuild()
+    }
+
+    func commit() { save() }
+
+    /// Drop an app onto another entry. Returns the folder that now holds it.
+    @discardableResult
+    func merge(_ appID: String, onto targetID: String) -> String? {
+        guard !Self.isFolderID(appID), appID != targetID else { return nil }
+        if Self.isFolderID(targetID) {
+            guard folders[targetID] != nil else { return nil }
+            removeEverywhere(appID)
+            folders[targetID]?.apps.append(appID)
+            rebuild()
+            save()
+            return targetID
+        }
+        guard let target = all[targetID], let dragged = all[appID],
+              let targetIndex = order.firstIndex(of: targetID) else { return nil }
+        let id = "folder:" + UUID().uuidString
+        folders[id] = SavedFolder(name: Self.folderName(for: target, dragged), apps: [targetID, appID])
+        order[targetIndex] = id
+        order.removeAll { $0 == appID }
+        rebuild()
+        save()
+        return id
+    }
+
+    func addToFolder(_ appID: String, folderID: String) {
+        merge(appID, onto: folderID)
+    }
+
+    /// Take an app out of its folder and put it right after the folder.
+    func removeFromFolder(_ appID: String, folderID: String) {
+        guard var folder = folders[folderID] else { return }
+        folder.apps.removeAll { $0 == appID }
+        folders[folderID] = folder
+        let index = (order.firstIndex(of: folderID) ?? order.count - 1) + 1
+        order.insert(appID, at: min(index, order.count))
+        normalizeFolders()
+        rebuild()
+        save()
+    }
+
+    func moveInFolder(_ appID: String, folderID: String, to index: Int) {
+        guard var folder = folders[folderID], let from = folder.apps.firstIndex(of: appID) else { return }
+        // Index counts only the visible apps; map it back onto the stored list.
+        let visible = folder.apps.filter { !hidden.contains($0) }
+        let to = max(0, min(index, visible.count - 1))
+        guard visible.firstIndex(of: appID) != to else { return }
+        folder.apps.remove(at: from)
+        let anchor = visible.filter { $0 != appID }
+        let insertAt = to < anchor.count ? (folder.apps.firstIndex(of: anchor[to]) ?? folder.apps.count) : folder.apps.count
+        folder.apps.insert(appID, at: insertAt)
+        folders[folderID] = folder
+        rebuild()
+    }
+
+    func renameFolder(_ folderID: String, to name: String) {
+        guard folders[folderID] != nil else { return }
+        folders[folderID]?.name = name
+        rebuild()
+        save()
+    }
+
+    func dissolveFolder(_ folderID: String) {
+        guard let folder = folders[folderID], let index = order.firstIndex(of: folderID) else { return }
+        order.replaceSubrange(index...index, with: folder.apps)
+        folders[folderID] = nil
+        rebuild()
+        save()
+    }
+
+    func hide(_ id: String) {
+        hidden.insert(id)
+        normalizeFolders()
+        rebuild()
+        save()
+    }
+
+    func unhide(_ id: String) {
+        hidden.remove(id)
+        rebuild()
+        save()
+    }
+
+    func resetLayout() {
+        order = []
+        folders = [:]
+        hidden = []
+        buildDefaultLayout(Array(all.values))
+        rebuild()
+        save()
+    }
+
+    // MARK: - Private
+
+    private func snapshot() -> String {
+        let f = folders.keys.sorted().map { "\($0)=\(folders[$0]!.name):\(folders[$0]!.apps.joined(separator: ","))" }
+        return order.joined(separator: "|") + "#" + f.joined(separator: "|")
+    }
+
+    private func removeEverywhere(_ appID: String) {
+        order.removeAll { $0 == appID }
+        for id in folders.keys { folders[id]?.apps.removeAll { $0 == appID } }
+    }
+
+    /// Empty folders disappear; a folder with one app left turns back into that app.
+    private func normalizeFolders() {
+        for (id, folder) in folders {
+            let visible = folder.apps.filter { !hidden.contains($0) }
+            if folder.apps.isEmpty {
+                folders[id] = nil
+                order.removeAll { $0 == id }
+            } else if folder.apps.count == 1 && visible.count == 1, let index = order.firstIndex(of: id) {
+                order[index] = folder.apps[0]
+                folders[id] = nil
+            }
+        }
+    }
+
+    private func rebuild() {
+        var newEntries: [GridEntry] = []
+        for id in order {
+            if Self.isFolderID(id) {
+                guard let f = folders[id] else { continue }
+                let apps = f.apps.filter { !hidden.contains($0) }.compactMap { all[$0] }
+                if !apps.isEmpty { newEntries.append(.folder(FolderItem(id: id, name: f.name, apps: apps))) }
+            } else if !hidden.contains(id), let app = all[id] {
+                newEntries.append(.app(app))
+            }
+        }
+        if newEntries != entries { entries = newEntries }
+
+        let visibleApps = newEntries.flatMap { entry -> [AppItem] in
+            switch entry {
+            case .app(let a): [a]
+            case .folder(let f): f.apps
+            }
+        }
+        if visibleApps != allVisibleApps { allVisibleApps = visibleApps }
+
+        let hiddenList = hidden.compactMap { all[$0] }.sorted(by: Self.byName)
+        if hiddenList != hiddenItems { hiddenItems = hiddenList }
+    }
+
+    private func save() {
+        let saved = Saved(order: order, hidden: Array(hidden).sorted(), folders: folders)
+        if let data = try? JSONEncoder().encode(saved) {
+            try? data.write(to: fileURL, options: .atomic)
+        }
+    }
+
+    /// Apple apps first in Launchpad order, then everything else A–Z, Utilities in an "Inne" folder.
+    private func buildDefaultLayout(_ apps: [AppItem]) {
+        let rank = Dictionary(Self.appleOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let utilities = apps.filter { $0.isUtility }.sorted(by: Self.byName)
+        let rest = apps.filter { !$0.isUtility }.sorted { a, b in
+            let ra = a.bundleID.flatMap { rank[$0] }, rb = b.bundleID.flatMap { rank[$0] }
+            switch (ra, rb) {
+            case let (x?, y?): return x < y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return Self.byName(a, b)
+            }
+        }
+        order = rest.map(\.id)
+        if utilities.count > 1 {
+            let id = "folder:" + UUID().uuidString
+            folders[id] = SavedFolder(name: "Inne", apps: utilities.map(\.id))
+            order.append(id)
+        } else {
+            order += utilities.map(\.id)
+        }
+    }
+
+    private static func byName(_ a: AppItem, _ b: AppItem) -> Bool {
+        a.name.localizedStandardCompare(b.name) == .orderedAscending
+    }
+
+    private static let categoryNames: [String: String] = [
+        "utilities": "Narzędzia", "productivity": "Produktywność", "graphics-design": "Grafika",
+        "photography": "Zdjęcia", "video": "Wideo", "music": "Muzyka", "developer-tools": "Programowanie",
+        "social-networking": "Społeczności", "business": "Biznes", "education": "Edukacja",
+        "entertainment": "Rozrywka", "finance": "Finanse", "lifestyle": "Styl życia", "news": "Wiadomości",
+        "reference": "Informacje", "travel": "Podróże", "weather": "Pogoda",
+        "healthcare-fitness": "Zdrowie", "medical": "Zdrowie", "sports": "Sport",
+    ]
+
+    /// Like Launchpad: name the new folder after the apps' App Store category.
+    private static func folderName(for a: AppItem, _ b: AppItem) -> String {
+        func name(_ app: AppItem) -> String? {
+            guard let raw = app.category?.replacingOccurrences(of: "public.app-category.", with: "") else { return nil }
+            if raw.contains("games") { return "Gry" }
+            return categoryNames[raw]
+        }
+        return name(a) ?? name(b) ?? "Folder"
+    }
+}

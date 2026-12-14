@@ -1,0 +1,583 @@
+import AppKit
+import SwiftUI
+import Combine
+import CoreImage
+
+/// Borderless full-screen panel that can still take keyboard focus.
+final class LauncherPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+/// Everything the SwiftUI view needs to draw the current moment.
+final class LauncherState: ObservableObject {
+    @Published var query = ""
+    @Published var page = 0
+    @Published var scrollOffset: CGFloat = 0
+    @Published var shown = false
+    @Published var selected = 0
+    @Published var draggingID: String?
+    @Published var dragPoint: CGPoint = .zero
+    @Published var background: NSImage?
+    @Published var focusTick = 0
+    @Published var mergeTargetID: String?
+    @Published var openFolderID: String?
+    @Published var renameFolder = false
+    @Published var folderDragID: String?
+    @Published var folderDragPoint: CGPoint = .zero
+    @Published var folderDragOutside = false
+    var screenSize = CGSize(width: 1440, height: 900)
+}
+
+final class LauncherController: NSObject, NSWindowDelegate {
+    let store: LayoutStore
+    let prefs: Prefs
+    let state = LauncherState()
+    var onOpenSettings: (() -> Void)?
+
+    private var panel: LauncherPanel!
+    private var keyMonitor: Any?
+    private var scrollMonitor: Any?
+    private var scrollAccum: CGFloat = 0
+    private var scrollVelocity: CGFloat = 0
+    private var lastScrollTime: TimeInterval = 0
+    private var wheelLockedUntil = Date.distantPast
+    private var lastHidden = Date.distantPast
+    private var backgroundKey: String?
+    private var edgeTimer: Timer?
+    private var edgeDirection = 0
+    private var suppressAutoHide = false
+    private var mergeTimer: Timer?
+    private var mergeCandidate: String?
+
+    init(store: LayoutStore, prefs: Prefs) {
+        self.store = store
+        self.prefs = prefs
+        super.init()
+        makePanel()
+    }
+
+    var isShowing: Bool { panel.isVisible && state.shown }
+
+    var pageCount: Int {
+        let perPage = max(1, prefs.columns * prefs.rows)
+        return max(1, Int(ceil(Double(store.entries.count) / Double(perPage))))
+    }
+
+    func results() -> [AppItem] {
+        AppSearch.filter(store.allVisibleApps, query: state.query)
+    }
+
+    // MARK: - Show / hide
+
+    func toggle() {
+        isShowing ? hide() : show()
+    }
+
+    func show() {
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
+        else { return }
+
+        // Show what we already know at once; pick up newly installed apps a moment later.
+        store.refreshInBackground { [weak self] in
+            guard let self else { return }
+            if self.state.page > self.pageCount - 1 { self.state.page = self.pageCount - 1 }
+            self.prewarm(for: screen)
+        }
+        if Date().timeIntervalSince(lastHidden) > 300 { state.page = 0 }
+        state.page = min(state.page, pageCount - 1)
+        state.query = ""
+        state.selected = 0
+        state.scrollOffset = 0
+        state.draggingID = nil
+        state.openFolderID = nil
+        state.folderDragID = nil
+        cancelMerge()
+        state.screenSize = screen.frame.size
+
+        panel.setFrame(screen.frame, display: false)
+        updateBackground(for: screen)
+        state.shown = false
+        panel.makeKeyAndOrderFront(nil)
+        installMonitors()
+
+        DispatchQueue.main.async {
+            withAnimation(.smooth(duration: 0.3)) { self.state.shown = true }
+            self.state.focusTick += 1
+        }
+    }
+
+    func hide(animated: Bool = true) {
+        guard panel.isVisible else { return }
+        removeMonitors()
+        disarmEdge()
+        lastHidden = Date()
+        withAnimation(.easeIn(duration: animated ? 0.15 : 0)) { state.shown = false }
+        let finish = { [weak self] in
+            guard let self, !self.state.shown else { return }
+            self.panel.orderOut(nil)
+            let otherWindows = NSApp.windows.contains {
+                $0 !== self.panel && $0.isVisible && $0.styleMask.contains(.titled)
+            }
+            if !otherWindows && NSApp.isActive { NSApp.hide(nil) }
+        }
+        if animated {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16, execute: finish)
+        } else {
+            finish()
+        }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if isShowing && !suppressAutoHide && state.draggingID == nil { hide() }
+    }
+
+    // MARK: - App actions
+
+    func launch(_ item: AppItem) {
+        NSWorkspace.shared.openApplication(at: item.url, configuration: NSWorkspace.OpenConfiguration())
+        hide()
+    }
+
+    /// Click on a grid entry: launch the app or open the folder.
+    func activate(_ entry: GridEntry) {
+        switch entry {
+        case .app(let a): launch(a)
+        case .folder(let f): openFolder(f.id)
+        }
+    }
+
+    // MARK: - Folders
+
+    func openFolder(_ id: String, rename: Bool = false) {
+        state.renameFolder = rename
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { state.openFolderID = id }
+    }
+
+    func closeFolder() {
+        guard state.openFolderID != nil else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+            state.openFolderID = nil
+            state.folderDragID = nil
+        }
+        state.renameFolder = false
+        state.focusTick += 1
+    }
+
+    func dissolveFolder(_ id: String) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { store.dissolveFolder(id) }
+    }
+
+    func addToFolder(_ item: AppItem, folderID: String) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { store.addToFolder(item.id, folderID: folderID) }
+        go(to: state.page)
+    }
+
+    func removeFromFolder(_ item: AppItem, folderID: String) {
+        closeFolder()
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { store.removeFromFolder(item.id, folderID: folderID) }
+    }
+
+    func folderDragChanged(_ app: AppItem, folder: FolderItem, at point: CGPoint, metrics fm: FolderMetrics) {
+        if state.folderDragID == nil { state.folderDragID = app.id }
+        state.folderDragPoint = point
+        let outside = !fm.isInside(point)
+        if outside != state.folderDragOutside {
+            withAnimation(.easeOut(duration: 0.15)) { state.folderDragOutside = outside }
+        }
+        guard !outside else { return }
+        let target = min(fm.slot(at: point), folder.apps.count - 1)
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+            store.moveInFolder(app.id, folderID: folder.id, to: target)
+        }
+    }
+
+    /// Dropped outside the panel: the app leaves the folder and lands right after it.
+    func folderDragEnded(folder: FolderItem) {
+        guard let id = state.folderDragID else { return }
+        let outside = state.folderDragOutside
+        state.folderDragOutside = false
+        if outside {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+                state.folderDragID = nil
+                state.openFolderID = nil
+            }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                store.removeFromFolder(id, folderID: folder.id)
+            }
+            state.focusTick += 1
+        } else {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.folderDragID = nil }
+            store.commit()
+        }
+    }
+
+    func reveal(_ item: AppItem) {
+        NSWorkspace.shared.activateFileViewerSelecting([item.url])
+        hide()
+    }
+
+    func hideApp(_ item: AppItem) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { store.hide(item.id) }
+        if let id = state.openFolderID, !store.entries.contains(where: { $0.id == id }) { closeFolder() }
+        go(to: state.page)
+    }
+
+    func trash(_ item: AppItem) {
+        suppressAutoHide = true
+        defer { suppressAutoHide = false }
+        let alert = NSAlert()
+        alert.messageText = "Przenieść „\(item.name)” do Kosza?"
+        alert.informativeText = "Aplikację da się jeszcze odzyskać z Kosza."
+        alert.icon = IconCache.shared.icon(for: item)
+        alert.addButton(withTitle: "Przenieś do Kosza")
+        alert.addButton(withTitle: "Anuluj")
+        alert.window.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+        let answer = alert.runModal()
+        panel.makeKey()
+        guard answer == .alertFirstButtonReturn else { return }
+
+        NSWorkspace.shared.recycle([item.url]) { [weak self] _, error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let error {
+                    self.suppressAutoHide = true
+                    let fail = NSAlert()
+                    fail.messageText = "Nie udało się przenieść „\(item.name)” do Kosza."
+                    fail.informativeText = error.localizedDescription + "\n\nUsuń ją w Finderze (może poprosić o hasło)."
+                    fail.window.level = NSWindow.Level(rawValue: self.panel.level.rawValue + 1)
+                    fail.runModal()
+                    self.suppressAutoHide = false
+                    self.panel.makeKey()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { self.store.refresh() }
+                    self.go(to: self.state.page)
+                }
+            }
+        }
+    }
+
+    // MARK: - Paging
+
+    /// Critically damped spring: settles fast, never wobbles.
+    private static func pageSpring(velocity: CGFloat = 0) -> Animation {
+        .interpolatingSpring(mass: 1, stiffness: 240, damping: 31, initialVelocity: velocity)
+    }
+
+    func go(to page: Int, velocity: CGFloat = 0) {
+        let target = max(0, min(page, pageCount - 1))
+        // The spring's initial velocity is measured in "distances per second".
+        let width = state.screenSize.width
+        let current = -CGFloat(state.page) * width + state.scrollOffset
+        let distance = -CGFloat(target) * width - current
+        let relative = abs(distance) > 1 ? max(0, min(12, velocity / distance)) : 0
+        withAnimation(Self.pageSpring(velocity: relative)) {
+            state.page = target
+            state.scrollOffset = 0
+        }
+    }
+
+    /// Resistance when pulling past the first or last page.
+    func rubberBand(_ x: CGFloat) -> CGFloat {
+        let atStart = state.page == 0 && x > 0
+        let atEnd = state.page == pageCount - 1 && x < 0
+        return (atStart || atEnd) ? x * 0.3 : x
+    }
+
+    /// A quick flick turns the page even if it moved only a little; a slow drag needs half a screen.
+    func finishSwipe(_ x: CGFloat, velocity: CGFloat) {
+        let width = state.screenSize.width
+        var target = state.page
+        if x < -width * 0.5 || (velocity < -300 && x < -8) { target += 1 }
+        else if x > width * 0.5 || (velocity > 300 && x > 8) { target -= 1 }
+        go(to: target, velocity: velocity)
+    }
+
+    // MARK: - Dragging icons
+
+    func dragChanged(_ entry: GridEntry, at point: CGPoint, metrics m: GridMetrics) {
+        if state.draggingID == nil { state.draggingID = entry.id }
+        state.dragPoint = point
+        let edge = m.side * 0.75
+        if point.x < edge {
+            cancelMerge()
+            armEdge(-1)
+            return
+        }
+        if point.x > m.size.width - edge {
+            cancelMerge()
+            armEdge(1)
+            return
+        }
+        disarmEdge()
+
+        let targetIndex = min(m.slot(at: point, page: state.page), store.entries.count - 1)
+        guard targetIndex >= 0 else { return }
+        let target = store.entries[targetIndex]
+        let center = m.center(targetIndex)
+        let cx = center.x - CGFloat(state.page) * m.size.width
+        let iconCenterY = center.y + (m.cellStyle.size.height / 2 - m.cellStyle.iconRect.midY)
+        let nearCenter = hypot(point.x - cx, point.y - iconCenterY) < m.icon * 0.36
+
+        // Hovering right over another icon: get ready to make (or fill) a folder instead of reordering.
+        if case .app = entry, target.id != entry.id, nearCenter {
+            if mergeCandidate != target.id {
+                cancelMerge()
+                mergeCandidate = target.id
+                mergeTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.mergeCandidate == target.id else { return }
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
+                            self.state.mergeTargetID = target.id
+                        }
+                    }
+                }
+            }
+            return
+        }
+        cancelMerge()
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+            store.move(entry.id, to: targetIndex)
+        }
+    }
+
+    func dragEnded() {
+        disarmEdge()
+        let dragged = state.draggingID
+        let target = state.mergeTargetID
+        cancelMerge()
+        if let dragged, let target {
+            let wasFolder = LayoutStore.isFolderID(target)
+            var folderID: String?
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                state.draggingID = nil
+                folderID = store.merge(dragged, onto: target)
+            }
+            // A brand new folder opens right away with its name ready to change, like Launchpad.
+            if !wasFolder, let folderID { openFolder(folderID, rename: true) }
+            return
+        }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.draggingID = nil }
+        store.commit()
+    }
+
+    private func cancelMerge() {
+        mergeTimer?.invalidate()
+        mergeTimer = nil
+        mergeCandidate = nil
+        if state.mergeTargetID != nil {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) { state.mergeTargetID = nil }
+        }
+    }
+
+    private func armEdge(_ direction: Int) {
+        guard edgeDirection != direction else { return }
+        disarmEdge()
+        edgeDirection = direction
+        edgeTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let next = self.state.page + self.edgeDirection
+                if next >= 0 && next < self.pageCount { self.go(to: next) }
+            }
+        }
+    }
+
+    private func disarmEdge() {
+        edgeTimer?.invalidate()
+        edgeTimer = nil
+        edgeDirection = 0
+    }
+
+    // MARK: - Keyboard and scroll
+
+    private func installMonitors() {
+        removeMonitors()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.panel.isKeyWindow else { return event }
+            return self.handleKey(event) ? nil : event
+        }
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, event.window === self.panel else { return event }
+            self.handleScroll(event)
+            return nil
+        }
+    }
+
+    private func removeMonitors() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        keyMonitor = nil
+        scrollMonitor = nil
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.contains(.command) {
+            switch event.charactersIgnoringModifiers {
+            case "q", "w": hide(); return true
+            case ",": hide(animated: false); onOpenSettings?(); return true
+            default: return false
+            }
+        }
+        let searching = !state.query.isEmpty
+        if state.openFolderID != nil {
+            // Inside a folder: Esc and Return close it; everything else goes to the name field.
+            if event.keyCode == 53 || event.keyCode == 36 || event.keyCode == 76 {
+                closeFolder()
+                return true
+            }
+            return false
+        }
+        switch event.keyCode {
+        case 53: // esc
+            if searching { state.query = "" } else { hide() }
+            return true
+        case 36, 76: // return
+            let list = results()
+            if searching, list.indices.contains(state.selected) { launch(list[state.selected]) }
+            return true
+        case 123: // left
+            if searching { moveSelection(-1) } else { go(to: state.page - 1) }
+            return true
+        case 124: // right
+            if searching { moveSelection(1) } else { go(to: state.page + 1) }
+            return true
+        case 125: // down
+            if searching { moveSelection(prefs.columns); return true }
+            return false
+        case 126: // up
+            if searching { moveSelection(-prefs.columns); return true }
+            return false
+        default:
+            return false
+        }
+    }
+
+    private func moveSelection(_ delta: Int) {
+        let count = min(results().count, prefs.columns * prefs.rows)
+        guard count > 0 else { return }
+        state.selected = max(0, min(count - 1, state.selected + delta))
+    }
+
+    private func handleScroll(_ event: NSEvent) {
+        guard state.query.isEmpty, state.draggingID == nil, state.openFolderID == nil else { return }
+        if event.hasPreciseScrollingDeltas {
+            // Trackpad / Magic Mouse: the page follows the fingers.
+            guard event.momentumPhase.isEmpty else { return }
+            if event.phase.contains(.began) {
+                scrollAccum = 0
+                scrollVelocity = 0
+                lastScrollTime = event.timestamp
+            }
+            if event.phase.contains(.changed) || event.phase.contains(.began) {
+                let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
+                let d = abs(dx) >= abs(dy) ? dx : dy
+                scrollAccum += d
+                let dt = event.timestamp - lastScrollTime
+                if dt > 0.001 && dt < 0.1 {
+                    scrollVelocity = scrollVelocity * 0.5 + (d / dt) * 0.5
+                }
+                lastScrollTime = event.timestamp
+                // No animation here: the strip follows the fingers frame by frame.
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { state.scrollOffset = rubberBand(scrollAccum) }
+            }
+            if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                // A finger that stopped before lifting carries no speed.
+                let velocity = event.timestamp - lastScrollTime > 0.05 ? 0 : scrollVelocity
+                finishSwipe(rubberBand(scrollAccum), velocity: velocity)
+                scrollAccum = 0
+            }
+        } else {
+            // Ordinary mouse wheel: one notch, one page.
+            guard Date() > wheelLockedUntil else { return }
+            let d = event.scrollingDeltaY != 0 ? event.scrollingDeltaY : event.scrollingDeltaX
+            if d < 0 { go(to: state.page + 1) } else if d > 0 { go(to: state.page - 1) }
+            wheelLockedUntil = Date().addingTimeInterval(0.35)
+        }
+    }
+
+    // MARK: - Setup
+
+    /// Draw every icon bitmap in the background, so the first open has nothing to render.
+    func prewarm(for screen: NSScreen? = nil) {
+        guard let screen = screen ?? NSScreen.main else { return }
+        let m = GridMetrics(size: screen.frame.size, cols: prefs.columns, rows: prefs.rows,
+                            iconScale: prefs.iconScale, showNames: prefs.showNames,
+                            scale: screen.backingScaleFactor)
+        let style = m.cellStyle
+        let entries = store.entries
+        Task.detached(priority: .utility) {
+            CellRenderer.shared.prewarm(entries, style: style)
+        }
+    }
+
+    private func makePanel() {
+        let p = LauncherPanel(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // Like Spotlight: takes the keyboard without activating Polana, so macOS never refuses to show it.
+        p.becomesKeyOnlyIfNeeded = false
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+        p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
+        p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
+        p.isMovable = false
+        p.delegate = self
+
+        let root = LauncherView(controller: self, store: store, prefs: prefs, state: state)
+        let hosting = NSHostingView(rootView: root)
+        hosting.sizingOptions = []
+        p.contentView = hosting
+        panel = p
+    }
+
+    private func updateBackground(for screen: NSScreen) {
+        guard prefs.background == .wallpaper,
+              let url = NSWorkspace.shared.desktopImageURL(for: screen)
+        else {
+            state.background = nil
+            backgroundKey = nil
+            return
+        }
+        let size = screen.frame.size
+        let key = "\(url.path)|\(Int(size.width))x\(Int(size.height))"
+        if key == backgroundKey, state.background != nil { return }
+        backgroundKey = key
+        state.background = nil
+        Task.detached(priority: .userInitiated) {
+            let cg = Wallpaper.blurred(url: url, size: size)
+            await MainActor.run {
+                guard self.backgroundKey == key, let cg else { return }
+                withAnimation(.easeOut(duration: 0.2)) {
+                    self.state.background = NSImage(cgImage: cg, size: size)
+                }
+            }
+        }
+    }
+}
+
+enum Wallpaper {
+    /// Desktop picture scaled to the screen, blurred and slightly saturated.
+    nonisolated static func blurred(url: URL, size: CGSize) -> CGImage? {
+        guard var image = CIImage(contentsOf: url), image.extent.width > 0 else { return nil }
+        let scale = max(size.width / image.extent.width, size.height / image.extent.height)
+        image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let e = image.extent
+        let crop = CGRect(x: e.midX - size.width / 2, y: e.midY - size.height / 2,
+                          width: size.width, height: size.height)
+        let output = image.clampedToExtent()
+            .applyingGaussianBlur(sigma: 40)
+            .applyingFilter("CIColorControls", parameters: [
+                kCIInputSaturationKey: 1.3,
+                kCIInputBrightnessKey: 0.0,
+            ])
+            .cropped(to: crop)
+        return CIContext().createCGImage(output, from: crop)
+    }
+}
