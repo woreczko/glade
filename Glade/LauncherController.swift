@@ -99,7 +99,21 @@ final class LauncherController: NSObject, NSWindowDelegate {
         isShowing ? hide() : show()
     }
 
+    /// Who asked for the current event: a real key or click comes from the hardware (pid 0 or
+    /// WindowServer); one posted by a program (automation, remote control) carries its pid.
+    static func describeCurrentEvent() -> String {
+        guard let e = NSApp.currentEvent else { return "no event (menu or code)" }
+        let pid = e.cgEvent.map { Int($0.getIntegerValueField(.eventSourceUnixProcessID)) } ?? -1
+        let who = pid <= 0 ? "hardware" : (NSRunningApplication(processIdentifier: pid_t(pid))?.localizedName
+            ?? ProcessInfo.processName(pid) ?? "pid \(pid)")
+        let what = e.type == .keyDown || e.type == .keyUp ? "key \(e.keyCode)" : "\(e.type.rawValue == 2 ? "click" : "event \(e.type.rawValue)") x\(e.type == .leftMouseUp || e.type == .leftMouseDown ? e.clickCount : 0)"
+        return "\(what) from \(who) (pid \(pid))"
+    }
+
+    private var shownAt = Date.distantPast
+
     func show() {
+        shownAt = Date()
         let mouse = NSEvent.mouseLocation
         let mouseScreen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) })
         let chosen = prefs.screen == .main ? NSScreen.screens.first : mouseScreen
@@ -245,9 +259,17 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // MARK: - App actions
 
     func launch(_ item: AppItem) {
+        let since = Date().timeIntervalSince(shownAt)
+        let cause = Self.describeCurrentEvent()
+        let log = Logger(subsystem: "pl.glade.Glade", category: "launch")
+        // A click that lands in the first moments after opening was meant for whatever was under
+        // the pointer before Glade appeared, not for this icon.
+        if let e = NSApp.currentEvent, e.type == .leftMouseUp || e.type == .leftMouseDown, since < 0.35 {
+            log.notice("Ignored launch of \(item.name, privacy: .public) \(since, format: .fixed(precision: 2))s after opening, \(cause, privacy: .public)")
+            return
+        }
         store.markSeen(item.id)
-        Logger(subsystem: "pl.glade.Glade", category: "launch")
-            .notice("Launch \(item.name, privacy: .public) (shown: \(self.state.shown), visible: \(self.panel.isVisible))")
+        log.notice("Launch \(item.name, privacy: .public) \(since, format: .fixed(precision: 1))s after opening, \(cause, privacy: .public)")
         NSWorkspace.shared.openApplication(at: item.url, configuration: NSWorkspace.OpenConfiguration())
         hide()
     }
@@ -760,3 +782,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
 }
 
+
+extension ProcessInfo {
+    /// The executable name of another process, for the launch log.
+    static func processName(_ pid: Int) -> String? {
+        var buffer = [CChar](repeating: 0, count: 1024)
+        guard proc_name(Int32(pid), &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(cString: buffer)
+    }
+}
