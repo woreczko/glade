@@ -62,7 +62,7 @@ struct SettingsView: View {
                         onResize(t.height)
                     } label: {
                         VStack(spacing: 5) {
-                            TabIcon(tab: t).frame(width: 22, height: 22).saturation(tab == t ? 1 : 0.85)
+                            TabIcon(tab: t).frame(width: 24, height: 24).opacity(tab == t ? 1 : 0.8)
                             Text(t.title).font(.system(size: 11.5))
                         }
                         .frame(width: 72, height: 54)
@@ -112,22 +112,79 @@ struct SettingsView: View {
 
 // MARK: - Tab icons
 
-/// Our own tab icons: a white symbol on a small colored tile, like a set of app icons.
+/// Our own tab icons, glassy and layered: a solid blue shape behind a frosted pane
+/// that shows it softly blurred. Drawn on a 24-point canvas.
 private struct TabIcon: View {
     let tab: SettingsTab
+
     var body: some View {
-        let (symbol, top, bottom): (String, Color, Color) = switch tab {
-        case .general: ("gearshape.fill", Color(white: 0.62), Color(white: 0.42))
-        case .interface: ("paintbrush.pointed.fill", Color(red: 0.78, green: 0.45, blue: 1), Color(red: 0.5, green: 0.25, blue: 0.9))
-        case .apps: ("square.grid.3x3.fill", Color(red: 0.35, green: 0.68, blue: 1), Color(red: 0.12, green: 0.42, blue: 0.95))
-        case .advanced: ("slider.horizontal.3", Color(red: 1, green: 0.66, blue: 0.25), Color(red: 0.98, green: 0.45, blue: 0.1))
-        case .about: ("leaf.fill", Color(red: 0.45, green: 0.85, blue: 0.45), Color(red: 0.18, green: 0.62, blue: 0.3))
+        switch tab {
+        case .general:   // a switch
+            GlassIcon(back: Circle(), backRect: r(13, 2, 10, 10),
+                      front: Capsule(), frontRect: r(1, 7, 19, 10)) {
+                Circle().fill(.white).frame(width: 7, height: 7).offset(x: 2.5, y: 8.5)
+            }
+        case .interface: // two cards, one tilted
+            GlassIcon(back: RoundedRectangle(cornerRadius: 3.5, style: .continuous).rotation(.degrees(10)),
+                      backRect: r(10, 2, 12, 13),
+                      front: RoundedRectangle(cornerRadius: 3.5, style: .continuous), frontRect: r(2, 8, 13, 14)) {
+                Capsule().fill(.white).frame(width: 7, height: 2).offset(x: 5, y: 17)
+            }
+        case .apps:      // a grid of apps
+            GlassIcon(back: RoundedRectangle(cornerRadius: 3.5, style: .continuous), backRect: r(10, 1, 13, 13),
+                      front: RoundedRectangle(cornerRadius: 4, style: .continuous), frontRect: r(1, 8, 15, 15)) {
+                ForEach(0..<4) { i in
+                    Circle().fill(.white).frame(width: 3.2, height: 3.2)
+                        .offset(x: 5 + CGFloat(i % 2) * 5, y: 12 + CGFloat(i / 2) * 5)
+                }
+            }
+        case .advanced:  // a key card
+            GlassIcon(back: RoundedRectangle(cornerRadius: 2.5, style: .continuous), backRect: r(9, 3, 14, 11),
+                      front: RoundedRectangle(cornerRadius: 2.5, style: .continuous), frontRect: r(1, 9, 16, 12)) {
+                Text("⌘").font(.system(size: 7.5, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 16, height: 12).offset(x: 1, y: 9)
+            }
+        case .about:     // two circles and a leaf
+            GlassIcon(back: Circle(), backRect: r(10, 4, 13, 13),
+                      front: Circle(), frontRect: r(1, 4, 15, 15)) {
+                Image(systemName: "leaf.fill").font(.system(size: 6.5, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 15, height: 15).offset(x: 1, y: 4)
+            }
         }
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
-            .overlay(Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white))
-            .shadow(color: .black.opacity(0.18), radius: 1, y: 0.5)
-            .frame(width: 22, height: 22)
+    }
+
+    private func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
+}
+
+private struct GlassIcon<Back: Shape, Front: Shape, Mark: View>: View {
+    let back: Back
+    let backRect: CGRect
+    let front: Front
+    let frontRect: CGRect
+    @ViewBuilder let mark: Mark
+
+    static var blue: Color { Color(red: 0.1, green: 0.25, blue: 0.97) }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            backShape
+            // The frosted pane: pale tint, the back shape blurred through it, a fine light edge.
+            ZStack(alignment: .topLeading) {
+                Color(red: 0.71, green: 0.76, blue: 1)
+                backShape.blur(radius: 2.6).opacity(0.9)
+            }
+            .frame(width: 24, height: 24, alignment: .topLeading)
+            .mask(alignment: .topLeading) { placed(front, frontRect) }
+            placed(front.stroke(.white.opacity(0.45), lineWidth: 0.6), frontRect)
+            mark
+        }
+        .frame(width: 24, height: 24, alignment: .topLeading)
+    }
+
+    private var backShape: some View { placed(back.fill(Self.blue), backRect) }
+
+    private func placed<V: View>(_ v: V, _ rect: CGRect) -> some View {
+        v.frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
     }
 }
 
