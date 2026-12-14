@@ -340,9 +340,12 @@ struct ResultsGrid: View, Equatable {
                     .frame(width: style.size.width, height: style.size.height)
                     .background {
                         if index == selected {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(.white.opacity(0.2))
-                                .padding(-4)
+                            // A darker rounded frame just around the icon, like the old Launchpad.
+                            let side = (style.iconPt * 1.2).rounded()
+                            RoundedRectangle(cornerRadius: side * 0.27, style: .continuous)
+                                .fill(.black.opacity(0.28))
+                                .frame(width: side, height: side)
+                                .offset(y: style.iconRect.midY.distance(to: style.size.height / 2))
                         }
                     }
                     .contentShape(Rectangle())

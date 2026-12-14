@@ -13,24 +13,28 @@ BIN=build/dd/SourcePackages/artifacts/sparkle/Sparkle/bin
 # Version: marketing = given, build number = commit count (always grows).
 BUILD=$(git rev-list --count HEAD)
 sed -i '' -E "s/MARKETING_VERSION: \"[^\"]*\"/MARKETING_VERSION: \"$VERSION\"/; s/CURRENT_PROJECT_VERSION: \"[^\"]*\"/CURRENT_PROJECT_VERSION: \"$BUILD\"/" project.yml
-scripts/build.sh
+xcodegen generate --quiet
+
+# Notarization through the Apple account signed in to Xcode: no passwords, no profiles.
+echo "==> Archiwum i wysyłka do Apple"
+OUT=build/release; rm -rf $OUT build/Glade.xcarchive; mkdir -p $OUT
+xcodebuild archive -project Glade.xcodeproj -scheme Glade -configuration Release \
+  -archivePath build/Glade.xcarchive -derivedDataPath build/dd -quiet
+xcodebuild -exportArchive -archivePath build/Glade.xcarchive -exportOptionsPlist scripts/export-notarize.plist \
+  -exportPath $OUT/upload -allowProvisioningUpdates -quiet
+echo "==> Czekam na notaryzację"
+for i in {1..60}; do
+  sleep 20
+  xcodebuild -exportNotarizedApp -archivePath build/Glade.xcarchive -exportPath $OUT/app >/dev/null 2>&1 && break
+done
+[[ -d $OUT/app/Glade.app ]] || { echo "Notaryzacja nie skończyła się w 20 minut"; exit 1; }
+xcrun stapler validate $OUT/app/Glade.app
 
 echo "==> DMG"
-OUT=build/release; rm -rf $OUT; mkdir -p $OUT/dmg
-cp -R build/Glade.app $OUT/dmg/
+mkdir -p $OUT/dmg && cp -R $OUT/app/Glade.app $OUT/dmg/
 ln -s /Applications $OUT/dmg/Applications
 hdiutil create -volname Glade -srcfolder $OUT/dmg -fs HFS+ -format UDZO -ov $OUT/Glade.dmg -quiet
-codesign --sign "Developer ID Application" --timestamp $OUT/Glade.dmg
 rm -rf $OUT/dmg
-
-# Notarization only if the profile exists; without it the build is still signed with our Developer ID.
-if xcrun notarytool history --keychain-profile glade >/dev/null 2>&1; then
-  echo "==> Notaryzacja"
-  xcrun notarytool submit $OUT/Glade.dmg --keychain-profile glade --wait
-  xcrun stapler staple $OUT/Glade.dmg
-else
-  echo "==> Bez notaryzacji (brak profilu glade)"
-fi
 
 echo "==> Appcast"
 mkdir -p $OUT/feed && cp $OUT/Glade.dmg $OUT/feed/
