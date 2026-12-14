@@ -1,3 +1,4 @@
+import os
 import AppKit
 import SwiftUI
 import Combine
@@ -20,6 +21,8 @@ final class LauncherState: ObservableObject {
     @Published var dragPoint: CGPoint = .zero
     @Published var background: NSImage?
     @Published var focusTick = 0
+    /// Bumped when sharper cell bitmaps are ready, so the grid swaps them in.
+    @Published var renderTick = 0
     @Published var mergeTargetID: String?
     @Published var openFolderID: String?
     @Published var renameFolder = false
@@ -62,6 +65,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
         self.prefs = prefs
         super.init()
         makePanel()
+        NotificationCenter.default.addObserver(forName: CellRenderer.didRender, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state.renderTick += 1 }
+        }
     }
 
     var isShowing: Bool { panel.isVisible && state.shown }
@@ -216,6 +222,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // MARK: - App actions
 
     func launch(_ item: AppItem) {
+        Logger(subsystem: "pl.polana.Polana", category: "launch")
+            .notice("Launch \(item.name, privacy: .public) (shown: \(self.state.shown), visible: \(self.panel.isVisible))")
         NSWorkspace.shared.openApplication(at: item.url, configuration: NSWorkspace.OpenConfiguration())
         hide()
     }
@@ -308,11 +316,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
         suppressAutoHide = true
         defer { suppressAutoHide = false }
         let alert = NSAlert()
-        alert.messageText = "Przenieść „\(item.name)” do Kosza?"
-        alert.informativeText = "Aplikację da się jeszcze odzyskać z Kosza."
+        alert.messageText = L("Przenieść „%@” do Kosza?", item.name)
+        alert.informativeText = L("Aplikację da się jeszcze odzyskać z Kosza.")
         alert.icon = IconCache.shared.icon(for: item)
-        alert.addButton(withTitle: "Przenieś do Kosza")
-        alert.addButton(withTitle: "Anuluj")
+        alert.addButton(withTitle: L("Przenieś do Kosza"))
+        alert.addButton(withTitle: L("Anuluj"))
         alert.window.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
         let answer = alert.runModal()
         panel.makeKey()
@@ -324,8 +332,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
                 if let error {
                     self.suppressAutoHide = true
                     let fail = NSAlert()
-                    fail.messageText = "Nie udało się przenieść „\(item.name)” do Kosza."
-                    fail.informativeText = error.localizedDescription + "\n\nUsuń ją w Finderze (może poprosić o hasło)."
+                    fail.messageText = L("Nie udało się przenieść „%@” do Kosza.", item.name)
+                    fail.informativeText = error.localizedDescription + "\n\n" + L("Usuń ją w Finderze (może poprosić o hasło).")
                     fail.window.level = NSWindow.Level(rawValue: self.panel.level.rawValue + 1)
                     fail.runModal()
                     self.suppressAutoHide = false
@@ -608,7 +616,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     /// Draw every icon bitmap in the background, so the first open has nothing to render.
     func prewarm(for screen: NSScreen? = nil) {
         guard let screen = screen ?? NSScreen.main else { return }
-        let m = GridMetrics(size: screen.frame.size, cols: prefs.columns, rows: prefs.rows,
+        let m = GridMetrics(size: launcherFrame(on: screen).size, cols: prefs.columns, rows: prefs.rows,
                             iconScale: prefs.iconScale, showNames: prefs.showNames,
                             scale: screen.backingScaleFactor)
         let style = m.cellStyle

@@ -342,7 +342,7 @@ final class LayoutStore: ObservableObject {
         order = rest.map(\.id)
         if utilities.count > 1 {
             let id = "folder:" + UUID().uuidString
-            folders[id] = SavedFolder(name: "Inne", apps: utilities.map(\.id))
+            folders[id] = SavedFolder(name: L("Inne"), apps: utilities.map(\.id))
             order.append(id)
         } else {
             order += utilities.map(\.id)
@@ -391,9 +391,9 @@ final class LayoutStore: ObservableObject {
     private static func folderName(for a: AppItem, _ b: AppItem) -> String {
         func name(_ app: AppItem) -> String? {
             guard let raw = app.category?.replacingOccurrences(of: "public.app-category.", with: "") else { return nil }
-            if raw.contains("games") { return "Gry" }
-            return categoryNames[raw]
+            if raw.contains("games") { return L("Gry") }
+            return categoryNames[raw].map(L)
         }
-        return name(a) ?? name(b) ?? "Folder"
+        return name(a) ?? name(b) ?? L("Folder")
     }
 }

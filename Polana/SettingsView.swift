@@ -11,11 +11,11 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .general: "Ogólne"
-        case .interface: "Wygląd"
-        case .apps: "Aplikacje"
-        case .advanced: "Więcej"
-        case .about: "O Polanie"
+        case .general: L("Ogólne")
+        case .interface: L("Wygląd")
+        case .apps: L("Aplikacje")
+        case .advanced: L("Więcej")
+        case .about: L("O Polanie")
         }
     }
     /// Window height for this tab, as in the reference.
@@ -62,7 +62,7 @@ struct SettingsView: View {
                         onResize(t.height)
                     } label: {
                         VStack(spacing: 5) {
-                            TabIcon(tab: t).frame(width: 20, height: 20)
+                            TabIcon(tab: t).frame(width: 22, height: 22).saturation(tab == t ? 1 : 0.85)
                             Text(t.title).font(.system(size: 11.5))
                         }
                         .frame(width: 72, height: 54)
@@ -112,63 +112,22 @@ struct SettingsView: View {
 
 // MARK: - Tab icons
 
-/// Line icons drawn to match the reference where SF Symbols has nothing alike.
+/// Our own tab icons: a white symbol on a small colored tile, like a set of app icons.
 private struct TabIcon: View {
     let tab: SettingsTab
     var body: some View {
-        switch tab {
-        case .general: Image(systemName: "gearshape").font(.system(size: 17))
-        case .about: Image(systemName: "info.circle").font(.system(size: 17))
-        case .interface: Quatrefoil().stroke(style: StrokeStyle(lineWidth: 1.5, lineJoin: .round)).padding(0.5)
-        case .apps: AppTile().stroke(style: StrokeStyle(lineWidth: 1.6)).padding(1.5)
-        case .advanced: TwoSliders().stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round)).padding(2)
+        let (symbol, top, bottom): (String, Color, Color) = switch tab {
+        case .general: ("gearshape.fill", Color(white: 0.62), Color(white: 0.42))
+        case .interface: ("paintbrush.pointed.fill", Color(red: 0.78, green: 0.45, blue: 1), Color(red: 0.5, green: 0.25, blue: 0.9))
+        case .apps: ("square.grid.3x3.fill", Color(red: 0.35, green: 0.68, blue: 1), Color(red: 0.12, green: 0.42, blue: 0.95))
+        case .advanced: ("slider.horizontal.3", Color(red: 1, green: 0.66, blue: 0.25), Color(red: 0.98, green: 0.45, blue: 0.1))
+        case .about: ("leaf.fill", Color(red: 0.45, green: 0.85, blue: 0.45), Color(red: 0.18, green: 0.62, blue: 0.3))
         }
-    }
-}
-
-/// A flower: the outline of four round petals, with a small ring in the middle.
-private struct Quatrefoil: Shape {
-    func path(in r: CGRect) -> Path {
-        let c = CGPoint(x: r.midX, y: r.midY)
-        let s = min(r.width, r.height)
-        let rad = s * 0.25, off = s * 0.24
-        // Only the outer outline of the four petals, like the reference icon.
-        var merged: CGPath?
-        for (dx, dy) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)] {
-            let petal = CGPath(ellipseIn: CGRect(x: c.x + dx * off - rad, y: c.y + dy * off - rad,
-                                                 width: rad * 2, height: rad * 2), transform: nil)
-            merged = merged.map { $0.union(petal) } ?? petal
-        }
-        var outline = Path(merged!)
-        let inner = s * 0.11
-        outline.addEllipse(in: CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2))
-        return outline
-    }
-}
-
-/// A rounded square with a small tile in its top left corner.
-private struct AppTile: Shape {
-    func path(in r: CGRect) -> Path {
-        let s = min(r.width, r.height)
-        let box = CGRect(x: r.midX - s / 2, y: r.midY - s / 2, width: s, height: s)
-        var p = Path(roundedRect: box, cornerRadius: s * 0.24, style: .continuous)
-        p.addRoundedRect(in: CGRect(x: box.minX + s * 0.2, y: box.minY + s * 0.2, width: s * 0.34, height: s * 0.34),
-                         cornerSize: CGSize(width: s * 0.08, height: s * 0.08))
-        return p
-    }
-}
-
-/// Two slider lines with their knobs at opposite ends.
-private struct TwoSliders: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        let k = r.height * 0.17
-        let y1 = r.minY + r.height * 0.3, y2 = r.minY + r.height * 0.72
-        p.addEllipse(in: CGRect(x: r.minX, y: y1 - k, width: k * 2, height: k * 2))
-        p.move(to: CGPoint(x: r.minX + k * 2 + 2.5, y: y1)); p.addLine(to: CGPoint(x: r.maxX, y: y1))
-        p.addEllipse(in: CGRect(x: r.maxX - k * 2, y: y2 - k, width: k * 2, height: k * 2))
-        p.move(to: CGPoint(x: r.minX, y: y2)); p.addLine(to: CGPoint(x: r.maxX - k * 2 - 2.5, y: y2))
-        return p
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
+            .overlay(Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white))
+            .shadow(color: .black.opacity(0.18), radius: 1, y: 0.5)
+            .frame(width: 22, height: 22)
     }
 }
 
@@ -179,7 +138,7 @@ private struct Section_<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.system(size: 13, weight: .semibold)).padding(.leading, 12).padding(.top, 2)
+            Text(L(title)).font(.system(size: 13, weight: .semibold)).padding(.leading, 12).padding(.top, 2)
             content
         }
         .padding(.bottom, 22)
@@ -206,9 +165,9 @@ private struct Row<Trailing: View>: View {
         VStack(spacing: 0) {
             HStack(alignment: note == nil ? .center : .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 13))
+                    Text(L(title)).font(.system(size: 13))
                     if let note {
-                        Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(L(note)).font(.system(size: 11)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -231,12 +190,12 @@ private struct ValueMenu<T: Hashable>: View {
         Menu {
             ForEach(options, id: \.0) { value, title in
                 Button { selection = value } label: {
-                    if value == selection { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    if value == selection { Label(L(title), systemImage: "checkmark") } else { Text(L(title)) }
                 }
             }
         } label: {
             HStack(spacing: 7) {
-                Text(options.first { $0.0 == selection }?.1 ?? "").font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(L(options.first { $0.0 == selection }?.1 ?? "")).font(.system(size: 13)).foregroundStyle(.secondary)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
@@ -259,7 +218,7 @@ private struct SmallButton: View {
     let action: () -> Void
     var body: some View {
         Button(role: role, action: action) {
-            Text(title).font(.system(size: 13))
+            Text(L(title)).font(.system(size: 13))
                 .foregroundStyle(role == .destructive ? Color.red : Color.primary)
                 .padding(.horizontal, 10).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.09)))
@@ -272,6 +231,7 @@ private struct SmallButton: View {
 
 private struct GeneralTab: View {
     @ObservedObject var prefs: Prefs
+    @State private var launchLanguage = Prefs.shared.language
     @State private var loginEnabled = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var axTrusted = LaunchKeyTap.isTrusted
@@ -303,6 +263,14 @@ private struct GeneralTab: View {
         }
         Section_(title: "Wygląd") {
             Card {
+                Row(title: "Język", note: prefs.language != launchLanguage ? "Zmiana po ponownym uruchomieniu." : nil) {
+                    HStack(spacing: 8) {
+                        if prefs.language != launchLanguage {
+                            SmallButton(title: "Uruchom ponownie") { restartApp() }
+                        }
+                        ValueMenu(selection: $prefs.language, options: AppLanguage.allCases.map { ($0, $0.title) })
+                    }
+                }
                 Row(title: "Pokaż ikonę w pasku menu", divider: false) { Switch(isOn: $prefs.showMenuBarIcon) }
             }
             Card {
@@ -324,12 +292,21 @@ private struct GeneralTab: View {
         .onReceive(timer) { _ in axTrusted = LaunchKeyTap.isTrusted }
     }
 
+    private func restartApp() {
+        let path = Bundle.main.bundlePath
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 0.6; /usr/bin/open \"\(path)\""]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
     private func setLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginError = nil
         } catch {
-            loginError = "Nie udało się: \(error.localizedDescription)"
+            loginError = L("Nie udało się: %@", error.localizedDescription)
         }
         loginEnabled = SMAppService.mainApp.status == .enabled
     }
@@ -423,7 +400,7 @@ private struct GeneralFooter: View {
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
             HStack {
                 Circle().fill(Color.green).frame(width: 7, height: 7)
-                Text("\(store.allVisibleApps.count) aplikacji").font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(L("%d aplikacji", store.allVisibleApps.count)).font(.system(size: 13)).foregroundStyle(.secondary)
                 Spacer()
                 SmallButton(title: "Odśwież") { store.refreshInBackground {} }
             }
@@ -500,7 +477,7 @@ private struct ShortcutRecorder: View {
     private static let names: [Int: String] = [
         kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
         kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
-        kVK_Space: "Spacja", kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫",
+        kVK_Space: L("Spacja"), kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫",
         kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
     ]
 
@@ -583,7 +560,7 @@ private struct Radio: View {
                     Circle().fill(on ? Color.accentColor : Color.primary.opacity(0.12)).frame(width: 14, height: 14)
                     if on { Circle().fill(.white).frame(width: 5, height: 5) }
                 }
-                Text(title).font(.system(size: 13))
+                Text(L(title)).font(.system(size: 13))
             }
         }
         .buttonStyle(.plain)
@@ -721,7 +698,7 @@ private struct AppsTab: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Dodaj"
+        panel.prompt = L("Dodaj")
         guard panel.runModal() == .OK else { return }
         for url in panel.urls where !prefs.extraSources.contains(url.path) {
             prefs.extraSources.append(url.path)
@@ -797,9 +774,9 @@ private struct AdvancedTab: View {
         guard panel.runModal() == .OK, let url = panel.url, let data = store.exportLayout() else { return }
         do {
             try data.write(to: url)
-            message = "Zapisano: \(url.lastPathComponent)"
+            message = L("Zapisano: %@", url.lastPathComponent)
         } catch {
-            message = "Nie udało się zapisać: \(error.localizedDescription)"
+            message = L("Nie udało się zapisać: %@", error.localizedDescription)
         }
     }
 
@@ -807,7 +784,7 @@ private struct AdvancedTab: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
-        message = store.importLayout(data) ? "Wczytano układ z \(url.lastPathComponent)" : "To nie jest plik układu Polany."
+        message = store.importLayout(data) ? L("Wczytano układ z %@", url.lastPathComponent) : L("To nie jest plik układu Polany.")
     }
 }
 

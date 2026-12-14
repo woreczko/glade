@@ -31,18 +31,23 @@ nonisolated final class CellRenderer: @unchecked Sendable {
     static let shared = CellRenderer()
 
     private let lock = NSLock()
-    private var cache: [String: NSImage] = [:]
-    private var currentStyle: CellStyle?
+    /// The newest bitmap of each cell and the style it was drawn for.
+    private var cache: [String: (style: CellStyle, image: NSImage)] = [:]
+    private var pending = Set<String>()
+    private var notifyScheduled = false
+    private let queue = DispatchQueue(label: "pl.polana.cells", qos: .userInitiated)
+
+    /// Posted on the main thread when sharper bitmaps for a new size are ready.
+    static let didRender = Notification.Name("PolanaCellsRendered")
 
     func image(for item: AppItem, style: CellStyle) -> NSImage {
-        cached(key: item.id, style: style) { render(name: item.name, style: style) { rect in
+        cached(key: item.id, style: style) { self.render(name: item.name, style: style) { rect in
             Self.drawIcon(item, in: rect)
         } }
     }
 
     func image(for folder: FolderItem, style: CellStyle) -> NSImage {
-        let key = folder.id + "|" + folder.name + "|" + folder.apps.prefix(9).map(\.id).joined(separator: ",")
-        return cached(key: key, style: style) { render(name: folder.name, style: style) { rect in
+        cached(key: folderKey(folder), style: style) { self.render(name: folder.name, style: style) { rect in
             Self.drawFolder(folder, in: rect)
         } }
     }
@@ -52,7 +57,7 @@ nonisolated final class CellRenderer: @unchecked Sendable {
         let bare = CellStyle(iconPt: style.iconPt, labelWidthPt: 0, fontPt: style.fontPt, showName: false, scale: style.scale)
         switch entry {
         case .app(let a): return cached(key: "drag|" + a.id, style: style) {
-            render(name: "", style: bare) { Self.drawIcon(a, in: $0) }
+            self.render(name: "", style: bare) { Self.drawIcon(a, in: $0) }
         }
         case .folder(let f): return render(name: "", style: bare) { Self.drawFolder(f, in: $0) }
         }
@@ -60,41 +65,82 @@ nonisolated final class CellRenderer: @unchecked Sendable {
 
     /// Render everything ahead of time, off the main thread.
     func prewarm(_ entries: [GridEntry], style: CellStyle) {
+        func warmApp(_ a: AppItem) {
+            warm(key: a.id, style: style) { self.render(name: a.name, style: style) { Self.drawIcon(a, in: $0) } }
+        }
         for entry in entries {
             switch entry {
-            case .app(let a): _ = image(for: a, style: style)
+            case .app(let a): warmApp(a)
             case .folder(let f):
-                _ = image(for: f, style: style)
-                for app in f.apps { _ = image(for: app, style: style) }
+                warm(key: folderKey(f), style: style) {
+                    self.render(name: f.name, style: style) { Self.drawFolder(f, in: $0) }
+                }
+                f.apps.forEach(warmApp)
             }
         }
+    }
+
+    private func folderKey(_ folder: FolderItem) -> String {
+        folder.id + "|" + folder.name + "|" + folder.apps.prefix(9).map(\.id).joined(separator: ",")
     }
 
     func clear() {
         lock.lock()
         cache.removeAll()
-        currentStyle = nil
+        pending.removeAll()
         lock.unlock()
     }
 
     // MARK: - Private
 
-    private func cached(key: String, style: CellStyle, make: () -> NSImage) -> NSImage {
+    /// A hit returns at once. While sizes change (slider, grid steppers) the previous bitmap is
+    /// returned and shown scaled, and the sharp one is drawn in the background; the grid is told
+    /// when it is ready. Only a cell never seen before is drawn on the spot.
+    private func cached(key: String, style: CellStyle, make: @escaping () -> NSImage) -> NSImage {
         lock.lock()
-        if currentStyle == style, let hit = cache[key] {
+        if let hit = cache[key] {
+            if hit.style == style { lock.unlock(); return hit.image }
+            let stale = hit.image
+            let pendingKey = key + "#" + String(style.hashValue)
+            if !pending.contains(pendingKey) {
+                pending.insert(pendingKey)
+                queue.async { [self] in
+                    let image = make()
+                    lock.lock()
+                    pending.remove(pendingKey)
+                    cache[key] = (style, image)
+                    let shouldNotify = !notifyScheduled
+                    notifyScheduled = true
+                    lock.unlock()
+                    if shouldNotify {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in
+                            lock.lock(); notifyScheduled = false; lock.unlock()
+                            NotificationCenter.default.post(name: Self.didRender, object: nil)
+                        }
+                    }
+                }
+            }
             lock.unlock()
-            return hit
+            return stale
         }
         lock.unlock()
         let image = make()
         lock.lock()
-        if currentStyle != style {
-            cache.removeAll()
-            currentStyle = style
-        }
-        cache[key] = image
+        cache[key] = (style, image)
         lock.unlock()
         return image
+    }
+
+    /// Prewarm path: draw right here (already off the main thread) unless it is current.
+    private func warm(key: String, style: CellStyle, make: () -> NSImage) {
+        lock.lock()
+        let current = cache[key]?.style == style
+        lock.unlock()
+        guard !current else { return }
+        let image = make()
+        lock.lock()
+        cache[key] = (style, image)
+        lock.unlock()
     }
 
     private func render(name: String, style s: CellStyle, drawIcon: (NSRect) -> Void) -> NSImage {

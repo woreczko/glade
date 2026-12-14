@@ -91,7 +91,8 @@ struct LauncherView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let m = GridMetrics(size: geo.size, cols: prefs.columns, rows: prefs.rows,
+            // The panel's own size (not the safe area), so it matches the bitmaps drawn ahead of time.
+            let m = GridMetrics(size: state.screenSize == .zero ? geo.size : state.screenSize, cols: prefs.columns, rows: prefs.rows,
                                 iconScale: prefs.iconScale, showNames: prefs.showNames,
                                 scale: displayScale)
             let folderOpen = openFolder != nil
@@ -104,6 +105,7 @@ struct LauncherView: View {
                         // The strip is Equatable, so moving it never re-renders the 140+ icons.
                         PagerStrip(entries: store.entries, metrics: m, draggingID: state.draggingID,
                                    mergeTargetID: state.mergeTargetID, optionHeld: state.optionHeld,
+                                   renderTick: state.renderTick,
                                    pageCount: controller.pageCount, controller: controller)
                             .equatable()
                             .offset(x: -CGFloat(state.page) * m.size.width + state.scrollOffset)
@@ -279,12 +281,13 @@ struct PagerStrip: View, Equatable {
     let draggingID: String?
     let mergeTargetID: String?
     let optionHeld: Bool
+    let renderTick: Int
     let pageCount: Int
     let controller: LauncherController
 
     static func == (a: PagerStrip, b: PagerStrip) -> Bool {
         a.entries == b.entries && a.metrics == b.metrics && a.draggingID == b.draggingID
-            && a.mergeTargetID == b.mergeTargetID && a.optionHeld == b.optionHeld && a.pageCount == b.pageCount
+            && a.mergeTargetID == b.mergeTargetID && a.optionHeld == b.optionHeld && a.renderTick == b.renderTick && a.pageCount == b.pageCount
     }
 
     var body: some View {
@@ -330,6 +333,8 @@ struct ResultsGrid: View, Equatable {
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 Image(nsImage: CellRenderer.shared.image(for: item, style: style))
+                    .resizable().interpolation(.high)
+                    .frame(width: style.size.width, height: style.size.height)
                     .background {
                         if index == selected {
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -399,11 +404,14 @@ struct EntryCell: View {
             .contextMenu { menu }
     }
 
-    private var image: Image {
-        switch entry {
-        case .app(let a): Image(nsImage: CellRenderer.shared.image(for: a, style: style))
-        case .folder(let f): Image(nsImage: CellRenderer.shared.image(for: f, style: style))
+    private var image: some View {
+        let ns: NSImage = switch entry {
+        case .app(let a): CellRenderer.shared.image(for: a, style: style)
+        case .folder(let f): CellRenderer.shared.image(for: f, style: style)
         }
+        // A bitmap from the previous size is shown scaled until the sharp one arrives.
+        return Image(nsImage: ns).resizable().interpolation(.high)
+            .frame(width: style.size.width, height: style.size.height)
     }
 
     @ViewBuilder private var menu: some View {
@@ -473,6 +481,8 @@ struct FolderOverlay: View {
 
                 ForEach(Array(folder.apps.enumerated()), id: \.element.id) { i, app in
                     Image(nsImage: CellRenderer.shared.image(for: app, style: style))
+                        .resizable().interpolation(.high)
+                        .frame(width: style.size.width, height: style.size.height)
                         .contentShape(Rectangle())
                         .opacity(state.folderDragID == app.id ? 0.001 : 1)
                         .onTapGesture { controller.launch(app) }

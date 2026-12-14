@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
+  developmentLanguage: pl
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -20,6 +21,8 @@ targets:
       path: Polana/Info.plist
       properties:
         CFBundleName: Polana
+        CFBundleDevelopmentRegion: pl
+        CFBundleLocalizations: [pl, en]
         CFBundleDisplayName: Polana
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

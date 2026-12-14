@@ -2,13 +2,35 @@ import Foundation
 import Combine
 import Carbon.HIToolbox
 
+/// Translated text for a Polish key (English lives in en.lproj/Localizable.strings).
+nonisolated func L(_ key: String) -> String {
+    Bundle.main.localizedString(forKey: key, value: key, table: nil)
+}
+
+/// L with %@ / %d placeholders filled in.
+nonisolated func L(_ key: String, _ args: CVarArg...) -> String {
+    String(format: L(key), arguments: args)
+}
+
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case system, pl, en
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: L("Systemowy")
+        case .pl: "Polski"
+        case .en: "English"
+        }
+    }
+}
+
 enum BackgroundStyle: String, CaseIterable, Identifiable {
     case wallpaper, glass
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .wallpaper: "Tapeta"
-        case .glass: "Szkło"
+        case .wallpaper: L("Tapeta")
+        case .glass: L("Szkło")
         }
     }
 }
@@ -18,9 +40,9 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .system: "Systemowy"
-        case .light: "Jasny"
-        case .dark: "Ciemny"
+        case .system: L("Systemowy")
+        case .light: L("Jasny")
+        case .dark: L("Ciemny")
         }
     }
 }
@@ -30,11 +52,11 @@ enum SortMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .custom: "Własna"
-        case .name: "Nazwa"
-        case .dateAdded: "Data dodania"
-        case .lastOpened: "Ostatnio otwierane"
-        case .mostUsed: "Najczęściej używane"
+        case .custom: L("Własna")
+        case .name: L("Nazwa")
+        case .dateAdded: L("Data dodania")
+        case .lastOpened: L("Ostatnio otwierane")
+        case .mostUsed: L("Najczęściej używane")
         }
     }
 }
@@ -44,8 +66,8 @@ enum DisplayMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .fullScreen: "Pełny ekran"
-        case .window: "Okno"
+        case .fullScreen: L("Pełny ekran")
+        case .window: L("Okno")
         }
     }
 }
@@ -55,11 +77,11 @@ enum HotCorner: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .off: "Wyłączony"
-        case .topLeft: "Lewy górny"
-        case .topRight: "Prawy górny"
-        case .bottomLeft: "Lewy dolny"
-        case .bottomRight: "Prawy dolny"
+        case .off: L("Wyłączony")
+        case .topLeft: L("Lewy górny")
+        case .topRight: L("Prawy górny")
+        case .bottomLeft: L("Lewy dolny")
+        case .bottomRight: L("Prawy dolny")
         }
     }
 }
@@ -69,8 +91,8 @@ enum ScreenChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .main: "Ekran główny"
-        case .mouse: "Ekran z kursorem"
+        case .main: L("Ekran główny")
+        case .mouse: L("Ekran z kursorem")
         }
     }
 }
@@ -106,6 +128,13 @@ final class Prefs: ObservableObject {
     @Published var hotCornerModifier: Int { didSet { d.set(hotCornerModifier, forKey: "hotCornerModifier") } }
     @Published var hideDock: Bool { didSet { d.set(hideDock, forKey: "hideDock") } }
     @Published var clickEmptyToClose: Bool { didSet { d.set(clickEmptyToClose, forKey: "clickEmptyToClose") } }
+    /// Interface language; takes effect after a restart.
+    @Published var language: AppLanguage {
+        didSet {
+            d.set(language.rawValue, forKey: "language")
+            if language == .system { d.removeObject(forKey: "AppleLanguages") } else { d.set([language.rawValue], forKey: "AppleLanguages") }
+        }
+    }
     @Published var appearance: AppearanceMode { didSet { d.set(appearance.rawValue, forKey: "appearance") } }
     @Published var showMenuBarIcon: Bool { didSet { d.set(showMenuBarIcon, forKey: "showMenuBarIcon") } }
 
@@ -139,6 +168,7 @@ final class Prefs: ObservableObject {
         hotCornerModifier = d.integer(forKey: "hotCornerModifier")
         hideDock = d.bool(forKey: "hideDock")
         clickEmptyToClose = d.bool(forKey: "clickEmptyToClose")
+        language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .system
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
         showMenuBarIcon = d.bool(forKey: "showMenuBarIcon")
         screen = ScreenChoice(rawValue: d.string(forKey: "screen") ?? "") ?? .mouse

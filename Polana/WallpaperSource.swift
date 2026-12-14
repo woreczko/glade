@@ -139,12 +139,16 @@ nonisolated enum WallpaperSource {
     static func blur(_ source: CIImage, size: CGSize) -> CGImage? {
         guard source.extent.width > 0 else { return nil }
         let scale = max(size.width / source.extent.width, size.height / source.extent.height)
-        let image = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let e = image.extent
-        let crop = CGRect(x: e.midX - size.width / 2, y: e.midY - size.height / 2,
+        // Clamp before scaling: scaling leaves a half-transparent edge column, and the blur would
+        // spread it into a see-through band along the screen edge.
+        let extent = source.extent
+        let image = source.clampedToExtent().transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let e = extent.applying(CGAffineTransform(scaleX: scale, y: scale))
+        let crop = CGRect(x: (e.midX - size.width / 2).rounded(), y: (e.midY - size.height / 2).rounded(),
                           width: size.width, height: size.height)
-        let output = image.clampedToExtent()
+        let output = image
             .applyingGaussianBlur(sigma: 40)
+            .settingAlphaOne(in: .infinite)
             .applyingFilter("CIColorControls", parameters: [
                 kCIInputSaturationKey: 1.15,
                 kCIInputBrightnessKey: 0.0,

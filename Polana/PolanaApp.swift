@@ -240,7 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .prefix(6)
         guard !recent.isEmpty else { return }
         var index = 0
-        let header = NSMenuItem.sectionHeader(title: "Ostatnie")
+        let header = NSMenuItem.sectionHeader(title: L("Ostatnie"))
         menu.insertItem(header, at: index); index += 1
         recentItems.append(header)
         for app in recent {
@@ -270,12 +270,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.image = NSImage(systemSymbolName: "square.grid.3x3.fill", accessibilityDescription: "Polana")
         let menu = NSMenu()
         menu.delegate = self
-        menu.addItem(withTitle: "Otwórz Polanę", action: #selector(showLauncher), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Odśwież listę aplikacji", action: #selector(refreshApps), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Otwórz Polanę"), action: #selector(showLauncher), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Odśwież listę aplikacji"), action: #selector(refreshApps), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Ustawienia…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: L("Ustawienia…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Zakończ Polanę", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("Zakończ Polanę"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         item.isVisible = prefs.showMenuBarIcon
         statusItem = item
@@ -287,21 +287,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Polana")
-        appMenu.addItem(withTitle: "Ustawienia…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: L("Ustawienia…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Zakończ Polanę", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: L("Zakończ Polanę"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         appItem.submenu = appMenu
         main.addItem(appItem)
 
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Edycja")
-        edit.addItem(withTitle: "Cofnij", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Powtórz", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: L("Edycja"))
+        edit.addItem(withTitle: L("Cofnij"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: L("Powtórz"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Wytnij", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Kopiuj", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Wklej", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Zaznacz wszystko", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: L("Wytnij"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: L("Kopiuj"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: L("Wklej"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: L("Zaznacz wszystko"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
         main.addItem(editItem)
 
