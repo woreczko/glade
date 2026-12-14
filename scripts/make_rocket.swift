@@ -19,7 +19,7 @@ let center = NSPoint(x: 512, y: 512)
 // Outer rim: a thin dark ring with a drop shadow.
 let outer = NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 185, yRadius: 185)
 let shadow = NSShadow()
-shadow.shadowColor = c(0, 0, 0, 0.35); shadow.shadowBlurRadius = 30; shadow.shadowOffset = NSSize(width: 0, height: -14)
+shadow.shadowColor = c(0, 0, 0, 0.22); shadow.shadowBlurRadius = 26; shadow.shadowOffset = NSSize(width: 0, height: -10)
 NSGraphicsContext.saveGraphicsState(); shadow.set(); c(0.55, 0.56, 0.58).setFill(); outer.fill()
 NSGraphicsContext.restoreGraphicsState()
 NSGraphicsContext.saveGraphicsState(); outer.addClip()
@@ -27,9 +27,9 @@ NSGradient(colors: [c(0.93, 0.93, 0.94), c(0.6, 0.61, 0.63)])!.draw(in: outer.bo
 NSGraphicsContext.restoreGraphicsState()
 
 // Inner face: brushed metal, slightly recessed (darker at the top edge).
-let face = NSBezierPath(roundedRect: NSRect(x: 112, y: 112, width: 800, height: 800), xRadius: 173, yRadius: 173)
+let face = outer
 NSGraphicsContext.saveGraphicsState(); face.addClip()
-NSGradient(colors: [c(0.62, 0.63, 0.65), c(0.84, 0.85, 0.86), c(0.74, 0.75, 0.77)],
+NSGradient(colors: [c(0.66, 0.67, 0.69), c(0.86, 0.87, 0.88), c(0.8, 0.81, 0.83)],
            atLocations: [0, 0.55, 1], colorSpace: .sRGB)!.draw(in: face.bounds, angle: -90)
 // Radial sheen and fine concentric brushing.
 NSGradient(colors: [c(1, 1, 1, 0.28), c(1, 1, 1, 0)])!
@@ -40,7 +40,10 @@ for r in stride(from: CGFloat(20), to: 560, by: 6) {
     c(1, 1, 1, Int(r) % 12 == 0 ? 0.05 : 0.0).setStroke(); ring.stroke()
 }
 NSGraphicsContext.restoreGraphicsState()
-c(0, 0, 0, 0.18).setStroke(); face.lineWidth = 3; face.stroke()
+// The same thin light rim as the other Glade icons.
+c(1, 1, 1, 0.45).setStroke()
+let rim = NSBezierPath(roundedRect: NSRect(x: 102, y: 102, width: 820, height: 820), xRadius: 183, yRadius: 183)
+rim.lineWidth = 4; rim.stroke()
 
 // Rocket: one flat dark silhouette, pointing to the upper right.
 ctx.saveGState()
