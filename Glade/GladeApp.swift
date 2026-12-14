@@ -84,6 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.refresh()
         launcher.onOpenSettings = { [weak self] in self?.openSettings() }
         launcher.prewarm()
+        if let mode = Welcome.pending() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showWelcome(mode) }
+        }
 
         // Grid size, icon size or names changed: redraw the icon bitmaps in the background.
         Publishers.MergeMany(
@@ -158,6 +161,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Actions
 
     @objc func showLauncher() { launcher.show() }
+
+    @objc func openWelcome() { showWelcome(.full) }
+
+    private var welcomeWindow: NSPanel?
+
+    func showWelcome(_ mode: WelcomeView.Mode) {
+        welcomeWindow?.close()
+        let host = NSHostingView(rootView: WelcomeView(mode: mode, close: { [weak self] in
+            Welcome.markSeen()
+            self?.welcomeWindow?.close()
+            self?.welcomeWindow = nil
+        }))
+        host.frame = NSRect(x: 0, y: 0, width: 560, height: 470)
+        let panel = SettingsPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                  backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isMovableByWindowBackground = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.level = NSWindow.Level(rawValue: launcher.launcherLevel.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        if let f = (NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main)?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: f.midX - 280, y: f.midY - 235))
+        }
+        welcomeWindow = panel
+        // Glade runs in the background: bring the card forward even though the app is not active.
+        NSApp.unhide(nil)
+        NSApp.activate()
+        panel.orderFrontRegardless()
+        panel.makeKey()
+    }
 
     @objc func checkForUpdates() {
         launcher.hide(animated: false)
@@ -313,6 +350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         menu.addItem(withTitle: L("Otwórz Glade"), action: #selector(showLauncher), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Odśwież listę aplikacji"), action: #selector(refreshApps), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Witaj w Glade…"), action: #selector(openWelcome), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Sprawdź aktualizacje…"), action: #selector(checkForUpdates), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: L("Ustawienia…"), action: #selector(openSettings), keyEquivalent: ",").target = self

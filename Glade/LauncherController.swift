@@ -140,7 +140,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
             guard let self, !self.state.shown else { return }
             self.panel.orderOut(nil)
             let otherWindows = NSApp.windows.contains {
-                $0 !== self.panel && $0.isVisible && ($0.styleMask.contains(.titled) || $0 === self.companionWindow)
+                $0 !== self.panel && $0.isVisible && ($0.styleMask.contains(.titled) || $0 is SettingsPanel)
             }
             if !otherWindows && NSApp.isActive { NSApp.hide(nil) }
         }

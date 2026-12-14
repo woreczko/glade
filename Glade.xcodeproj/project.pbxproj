@@ -11,6 +11,7 @@
 		275021BEF9C54E436C164682 /* LauncherController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4731D17171770EA3127545 /* LauncherController.swift */; };
 		31FB545A5F6E30C2C3F1C398 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 868C634F72438BF20E89CA12 /* Assets.xcassets */; };
 		4FFA9B77B01B28BBCE633183 /* GladeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2555F19F622CCB6802DABDDC /* GladeApp.swift */; };
+		7C2E415C689024B7A2A8CCDF /* Welcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6083E9CE071C1FFA83E9B487 /* Welcome.swift */; };
 		7E6840A6EF2F82E7A66516B3 /* AppCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B0345ECB2EC2A4A2096377 /* AppCatalog.swift */; };
 		85CC6AB639DA8954F675D7B4 /* Prefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA9C0737B2A92EED1023F753 /* Prefs.swift */; };
 		8F47E821FE5DD10CD68B0C8A /* LaunchKeyTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1513DB4002C56272A7D8D0EF /* LaunchKeyTap.swift */; };
@@ -32,6 +33,7 @@
 		4659511064E30334958B6F27 /* LauncherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherView.swift; sourceTree = "<group>"; };
 		59BE8F5B4719EC630A99861B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5CC536DE03F410A881325CB6 /* Glade.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Glade.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6083E9CE071C1FFA83E9B487 /* Welcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Welcome.swift; sourceTree = "<group>"; };
 		6260A8685CFFBF4F87FAC784 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		72B8BF70574C7F3F1F5AD362 /* CellRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellRenderer.swift; sourceTree = "<group>"; };
 		868C634F72438BF20E89CA12 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -86,6 +88,7 @@
 				FA9C0737B2A92EED1023F753 /* Prefs.swift */,
 				59BE8F5B4719EC630A99861B /* SettingsView.swift */,
 				AFA07B3C5530CF2AA0466E65 /* WallpaperSource.swift */,
+				6083E9CE071C1FFA83E9B487 /* Welcome.swift */,
 				AB97D4190D42803366E3886B /* Localizable.strings */,
 			);
 			path = Glade;
@@ -180,6 +183,7 @@
 				85CC6AB639DA8954F675D7B4 /* Prefs.swift in Sources */,
 				92A6A3E95FC2B89A7DE0E0EE /* SettingsView.swift in Sources */,
 				C97E33864C24477FF9494CF5 /* WallpaperSource.swift in Sources */,
+				7C2E415C689024B7A2A8CCDF /* Welcome.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -272,7 +276,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -333,7 +337,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
