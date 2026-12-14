@@ -344,9 +344,9 @@ struct ResultsGrid: View, Equatable {
                             // A dark frame of even width around the app art (about 80% of the icon square),
                             // its corners following the icon's own rounded corners.
                             let art = style.iconPt * 0.806
-                            let margin = (art * 0.11).rounded()
+                            let margin = (art * 0.105).rounded()
                             RoundedRectangle(cornerRadius: art * 0.225 + margin, style: .continuous)
-                                .fill(.black.opacity(0.36))
+                                .fill(Color(red: 0.02, green: 0.09, blue: 0.27).opacity(0.62))
                                 .frame(width: art + margin * 2, height: art + margin * 2)
                                 .offset(y: style.iconRect.midY.distance(to: style.size.height / 2))
                         }
