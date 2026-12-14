@@ -117,6 +117,7 @@ final class Prefs: ObservableObject {
     @Published var iconScale: Double { didSet { d.set(iconScale, forKey: "iconScale") } }
     @Published var showNames: Bool { didSet { d.set(showNames, forKey: "showNames") } }
     @Published var background: BackgroundStyle { didSet { d.set(background.rawValue, forKey: "background") } }
+    @Published var appIcon: AppIconChoice { didSet { d.set(appIcon.rawValue, forKey: "appIcon") } }
     @Published var displayMode: DisplayMode { didSet { d.set(displayMode.rawValue, forKey: "displayMode") } }
     @Published var sortMode: SortMode { didSet { d.set(sortMode.rawValue, forKey: "sortMode") } }
 
@@ -161,6 +162,7 @@ final class Prefs: ObservableObject {
         iconScale = d.double(forKey: "iconScale")
         showNames = d.bool(forKey: "showNames")
         background = BackgroundStyle(rawValue: d.string(forKey: "background") ?? "") ?? .wallpaper
+        appIcon = AppIconChoice(rawValue: d.string(forKey: "appIcon") ?? "") ?? .glade
         displayMode = DisplayMode(rawValue: d.string(forKey: "displayMode") ?? "") ?? .fullScreen
         sortMode = SortMode(rawValue: d.string(forKey: "sortMode") ?? "") ?? .custom
         systemKey = d.bool(forKey: "systemKey")

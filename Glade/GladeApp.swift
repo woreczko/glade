@@ -118,6 +118,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] on in self?.statusItem?.isVisible = on }
             .store(in: &cancellables)
+        AppIconSwitcher.apply(prefs.appIcon)
+        prefs.$appIcon
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] choice in
+                AppIconSwitcher.apply(choice)
+                // Glade is in its own grid too: draw its cell again with the new picture.
+                CellRenderer.shared.clear()
+                self?.launcher.prewarm()
+            }
+            .store(in: &cancellables)
         prefs.$appearance
             .dropFirst()
             .receive(on: DispatchQueue.main)

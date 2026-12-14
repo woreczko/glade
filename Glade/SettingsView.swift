@@ -593,6 +593,27 @@ private struct ShortcutRecorder: View {
 
 // MARK: - Interface
 
+/// One icon to pick: the picture, its name on hover, and a dot under the chosen one.
+private struct AppIconThumb: View {
+    let choice: AppIconChoice
+    let selected: Bool
+    @State private var hover = false
+    var body: some View {
+        VStack(spacing: 5) {
+            Group {
+                if let image = choice.image { Image(nsImage: image).resizable() } else { Color.secondary.opacity(0.2) }
+            }
+            .frame(width: 46, height: 46)
+            .scaleEffect(hover ? 1.06 : 1)
+            .animation(.easeOut(duration: 0.12), value: hover)
+            Circle().fill(selected ? Color.accentColor : .clear).frame(width: 5, height: 5)
+        }
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .help(choice.title)
+    }
+}
+
 private struct InterfaceTab: View {
     @ObservedObject var prefs: Prefs
     let controller: LauncherController
@@ -606,6 +627,15 @@ private struct InterfaceTab: View {
                     }
                 }
                 .padding(.vertical, 10)
+            }
+            Row(title: "Ikona aplikacji") {
+                HStack(spacing: 12) {
+                    ForEach(AppIconChoice.allCases) { choice in
+                        AppIconThumb(choice: choice, selected: prefs.appIcon == choice)
+                            .onTapGesture { prefs.appIcon = choice }
+                    }
+                }
+                .padding(.vertical, 8)
             }
             Row(title: "Zakryj Dock", divider: false) { Switch(isOn: $prefs.hideDock) }
         }
