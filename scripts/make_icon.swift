@@ -32,7 +32,7 @@ func whiteTile() {
 }
 
 /// Glass: blurred copy of `back` seen through `front`, pale tint, light rim.
-func glass(back: NSBitmapImageRep, front: NSBezierPath, tint: NSColor, blur: CGFloat = 40) {
+func glass(back: NSBitmapImageRep, front: NSBezierPath, tint: NSColor, blur: CGFloat = 20) {
     let ci = CIImage(bitmapImageRep: back)!
     let blurred = ci.clampedToExtent().applyingGaussianBlur(sigma: blur).cropped(to: ci.extent)
     let cg = CIContext().createCGImage(blurred, from: ci.extent)!
