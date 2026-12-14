@@ -20,7 +20,6 @@ nonisolated enum GridEntry: Identifiable, Hashable {
         }
     }
 
-    var isFolder: Bool { if case .folder = self { true } else { false } }
 }
 
 /// Keeps the order of icons, the folders and the hidden list, saved between launches.
@@ -83,7 +82,13 @@ final class LayoutStore: ObservableObject {
     }
 
     /// Same as refresh, but the disk scan runs off the main thread so opening stays instant.
-    func refreshInBackground(then done: (() -> Void)? = nil) {
+    private var scanning = false
+    private var lastScan = Date.distantPast
+
+    func refreshInBackground(force: Bool = false, then done: (() -> Void)? = nil) {
+        // Opening the launcher several times in a row needn't walk the disk each time.
+        guard !scanning, force || Date().timeIntervalSince(lastScan) > 20 else { return }
+        scanning = true
         let extra = extraSources
         Task.detached(priority: .userInitiated) {
             let scanned = AppCatalog.scan(extraRoots: extra)
@@ -91,6 +96,8 @@ final class LayoutStore: ObservableObject {
                 var t = Transaction()
                 t.disablesAnimations = true
                 withTransaction(t) { self.apply(scanned) }
+                self.scanning = false
+                self.lastScan = Date()
                 done?()
             }
         }
@@ -225,7 +232,6 @@ final class LayoutStore: ObservableObject {
     }
 
     /// Hidden apps too, for "show hidden apps in search".
-    var hiddenApps: [AppItem] { hiddenItems }
 
     /// Make what is on screen now (for example sorted by name) the saved custom order.
     func adoptDisplayedOrder() {

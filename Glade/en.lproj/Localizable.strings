@@ -44,8 +44,6 @@
 "Nagraj skrót" = "Record Shortcut";
 "Najczęściej używane" = "Most Used";
 "Narzędzia" = "Utilities";
-"Nasz własny Launchpad. Tylko dla nas." = "Our own Launchpad. Just for us.";
-"Nasza" = "Ours";
 "Nazwa" = "Name";
 "Nie udało się przenieść „%@” do Kosza." = "Couldn't move “%@” to the Trash.";
 "Nie udało się zapisać: %@" = "Couldn't save: %@";
@@ -65,14 +63,12 @@
 "Po 1 minucie" = "After 1 minute";
 "Po 15 minutach" = "After 15 minutes";
 "Po 5 minutach" = "After 5 minutes";
-"Podpis" = "Signature";
 "Podróże" = "Travel";
 "Pogoda" = "Weather";
 "Pokazuj Glade na" = "Show Glade on";
 "Pokazuj ukryte w wyszukiwaniu" = "Show Hidden Apps in Search";
 "Pokaż" = "Show";
 "Pokaż ikonę w pasku menu" = "Show Menu Bar Icon";
-"Pokaż ukryte" = "Show Hidden";
 "Pokaż w Finderze" = "Show in Finder";
 "Powrót na pierwszą stronę" = "Return to First Page";
 "Powtórz" = "Redo";
@@ -80,7 +76,6 @@
 "Prawy górny" = "Top Right";
 "Produktywność" = "Productivity";
 "Programowanie" = "Developer Tools";
-"Projekt" = "Project";
 "Przenieś do Kosza" = "Move to Trash";
 "Przenieś do Kosza…" = "Move to Trash…";
 "Przenieś do folderu" = "Move to Folder";
@@ -116,7 +111,6 @@
 "Ukryj w Glade" = "Hide in Glade";
 "Ukryte aplikacje" = "Hidden Apps";
 "Układ" = "Layout";
-"Układ ikon" = "Icon Layout";
 "Uporządkuj" = "Reorganize";
 "Uporządkuj alfabetycznie" = "Sort Alphabetically";
 "Uporządkuj alfabetycznie albo wróć do układu domyślnego" = "Sort alphabetically or go back to the default layout";

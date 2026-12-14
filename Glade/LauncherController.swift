@@ -78,7 +78,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
 
     func results() -> [AppItem] {
-        let pool = prefs.showHiddenInSearch ? store.allVisibleApps + store.hiddenApps : store.allVisibleApps
+        let pool = prefs.showHiddenInSearch ? store.allVisibleApps + store.hiddenItems : store.allVisibleApps
         return AppSearch.filter(pool, query: state.query)
     }
 
@@ -180,7 +180,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
         updateBackground(for: screen)
     }
 
-    func restart() {
+    func restart() { Self.relaunch() }
+
+    static func relaunch() {
         let path = Bundle.main.bundlePath
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -614,6 +616,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // MARK: - Setup
 
     /// Draw every icon bitmap in the background, so the first open has nothing to render.
+    private var shownDisplayID: CGDirectDisplayID?
+
     func prewarm(for screen: NSScreen? = nil) {
         guard let screen = screen ?? NSScreen.main else { return }
         let m = GridMetrics(size: launcherFrame(on: screen).size, cols: prefs.columns, rows: prefs.rows,
@@ -621,9 +625,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
                             scale: screen.backingScaleFactor)
         let style = m.cellStyle
         let entries = store.entries
-        Task.detached(priority: .utility) {
-            CellRenderer.shared.prewarm(entries, style: style)
-        }
+        CellRenderer.shared.prewarmInBackground(entries, style: style)
     }
 
     private func makePanel() {
@@ -656,6 +658,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
             state.background = nil
             return
         }
+        shownDisplayID = displayID
         state.background = backgrounds[displayID]
         // The wallpaper rarely changes; don't take a new picture on every open.
         if let taken = backgroundTaken[displayID], Date().timeIntervalSince(taken) < 120, state.background != nil { return }
@@ -667,6 +670,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
             guard let cg else { return }
             let image = NSImage(cgImage: cg, size: size)
             self.backgrounds[displayID] = image
+            // The launcher may have moved to another screen while this one was blurring.
+            guard self.shownDisplayID == displayID else { return }
             withAnimation(.easeOut(duration: 0.25)) { self.state.background = image }
         }
     }

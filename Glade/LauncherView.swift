@@ -107,7 +107,7 @@ struct LauncherView: View {
                         PagerStrip(entries: store.entries, metrics: m, draggingID: state.draggingID,
                                    mergeTargetID: state.mergeTargetID, optionHeld: state.optionHeld,
                                    renderTick: state.renderTick,
-                                   pageCount: controller.pageCount, controller: controller)
+                                   pageCount: controller.pageCount, page: state.page, controller: controller)
                             .equatable()
                             .offset(x: -CGFloat(state.page) * m.size.width + state.scrollOffset)
                             .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
@@ -139,7 +139,7 @@ struct LauncherView: View {
                 }
 
                 if let id = state.draggingID, let entry = store.entries.first(where: { $0.id == id }) {
-                    Image(nsImage: CellRenderer.shared.dragImage(for: entry, style: m.cellStyle))
+                    Image(cell: CellRenderer.shared.dragImage(for: entry, style: m.cellStyle))
                         .scaleEffect(1.12)
                         .position(state.dragPoint)
                         .allowsHitTesting(false)
@@ -164,7 +164,7 @@ struct LauncherView: View {
     private func background(_ m: GridMetrics) -> some View {
         ZStack {
             if prefs.background == .wallpaper, let image = state.background {
-                Image(nsImage: image)
+                Image(cell: image)
                     .resizable()
                     .scaledToFill()
                     .frame(width: m.size.width, height: m.size.height)
@@ -284,11 +284,13 @@ struct PagerStrip: View, Equatable {
     let optionHeld: Bool
     let renderTick: Int
     let pageCount: Int
+    /// Only this page and its neighbours get views; the rest would only hold memory.
+    let page: Int
     let controller: LauncherController
 
     static func == (a: PagerStrip, b: PagerStrip) -> Bool {
         a.entries == b.entries && a.metrics == b.metrics && a.draggingID == b.draggingID
-            && a.mergeTargetID == b.mergeTargetID && a.optionHeld == b.optionHeld && a.renderTick == b.renderTick && a.pageCount == b.pageCount
+            && a.mergeTargetID == b.mergeTargetID && a.optionHeld == b.optionHeld && a.renderTick == b.renderTick && a.pageCount == b.pageCount && a.page == b.page
     }
 
     var body: some View {
@@ -299,7 +301,8 @@ struct PagerStrip: View, Equatable {
             Color.clear
                 .frame(width: width, height: metrics.size.height)
                 .allowsHitTesting(false)
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            let near = entries.enumerated().filter { abs($0.offset / metrics.perPage - page) <= 1 }
+            ForEach(near, id: \.element.id) { index, entry in
                 EntryCell(entry: entry, style: style, metrics: metrics, controller: controller,
                           folders: folders, hiddenForDrag: draggingID == entry.id,
                           isMergeTarget: mergeTargetID == entry.id, showDelete: optionHeld,
@@ -335,7 +338,7 @@ struct ResultsGrid: View, Equatable {
                     .position(x: metrics.size.width / 2, y: metrics.size.height / 2)
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                Image(nsImage: CellRenderer.shared.image(for: item, style: style))
+                Image(cell: CellRenderer.shared.image(for: item, style: style))
                     .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                     .frame(width: style.size.width, height: style.size.height)
                     .background {
@@ -421,7 +424,7 @@ struct EntryCell: View {
         case .folder(let f): CellRenderer.shared.image(for: f, style: style)
         }
         // A bitmap from the previous size is shown scaled until the sharp one arrives.
-        return Image(nsImage: ns).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+        return Image(cell: ns).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
             .frame(width: style.size.width, height: style.size.height)
     }
 
@@ -491,7 +494,7 @@ struct FolderOverlay: View {
                     .onSubmit { titleFocused = false }
 
                 ForEach(Array(folder.apps.enumerated()), id: \.element.id) { i, app in
-                    Image(nsImage: CellRenderer.shared.image(for: app, style: style))
+                    Image(cell: CellRenderer.shared.image(for: app, style: style))
                         .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                         .frame(width: style.size.width, height: style.size.height)
                         .contentShape(Rectangle())
@@ -513,7 +516,7 @@ struct FolderOverlay: View {
                 }
 
                 if let id = state.folderDragID, let app = folder.apps.first(where: { $0.id == id }) {
-                    Image(nsImage: CellRenderer.shared.dragImage(for: .app(app), style: style))
+                    Image(cell: CellRenderer.shared.dragImage(for: .app(app), style: style))
                         .scaleEffect(1.12)
                         .opacity(state.folderDragOutside ? 0.85 : 1)
                         .position(state.folderDragPoint)

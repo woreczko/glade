@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import ServiceManagement
 import UniformTypeIdentifiers
 import Carbon.HIToolbox
@@ -386,7 +387,7 @@ private struct GeneralTab: View {
                 Row(title: "Język", note: prefs.language != launchLanguage ? "Zmiana po ponownym uruchomieniu." : nil) {
                     HStack(spacing: 8) {
                         if prefs.language != launchLanguage {
-                            SmallButton(title: "Uruchom ponownie") { restartApp() }
+                            SmallButton(title: "Uruchom ponownie") { LauncherController.relaunch() }
                         }
                         ValueMenu(selection: $prefs.language, options: AppLanguage.allCases.map { ($0, $0.title) })
                     }
@@ -410,15 +411,6 @@ private struct GeneralTab: View {
             }
         }
         .onReceive(timer) { _ in axTrusted = LaunchKeyTap.isTrusted }
-    }
-
-    private func restartApp() {
-        let path = Bundle.main.bundlePath
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 0.6; /usr/bin/open \"\(path)\""]
-        try? task.run()
-        NSApp.terminate(nil)
     }
 
     private func setLogin(_ on: Bool) {
@@ -522,7 +514,7 @@ private struct GeneralFooter: View {
                 Circle().fill(Color.green).frame(width: 7, height: 7)
                 Text(L("%d aplikacji", store.allVisibleApps.count)).font(.system(size: 13)).foregroundStyle(.secondary)
                 Spacer()
-                SmallButton(title: "Odśwież") { store.refreshInBackground {} }
+                SmallButton(title: "Odśwież") { store.refreshInBackground(force: true) {} }
             }
             .padding(.horizontal, 22).frame(height: 46)
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)

@@ -37,7 +37,9 @@ enum Welcome {
         let d = UserDefaults.standard
         guard let seen = d.string(forKey: "welcomeSeenVersion") else {
             // Someone who used Glade before the card existed is not a new user.
-            return d.object(forKey: "columns") != nil ? .whatsNew : .full
+            // Registered defaults always answer object(forKey:), so look only at what was really saved.
+            let saved = d.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["columns"] != nil
+            return saved ? .whatsNew : .full
         }
         return seen.compare(currentVersion, options: .numeric) == .orderedAscending ? .whatsNew : nil
     }
@@ -191,7 +193,7 @@ private struct Loop<C: View>: View {
     var period: Double
     @ViewBuilder var content: (Double) -> C
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
             content(tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period)
         }
     }

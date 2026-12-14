@@ -15,7 +15,12 @@ nonisolated enum WallpaperSource {
     private static let wallpaperDir = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/com.apple.wallpaper")
 
-    static func blurred(displayID: CGDirectDisplayID, fileURL: URL?, size: CGSize) async -> CGImage? {
+    /// One context for every blur: making one is costly.
+    private static let context = CIContext()
+
+    /// The result is blurred anyway, so a quarter of the screen size looks the same and costs a sixteenth.
+    static func blurred(displayID: CGDirectDisplayID, fileURL: URL?, size full: CGSize) async -> CGImage? {
+        let size = CGSize(width: (full.width / 4).rounded(), height: (full.height / 4).rounded())
         if let image = await currentWallpaper(fileURL: fileURL) {
             return blur(image, size: size)
         }
@@ -26,7 +31,6 @@ nonisolated enum WallpaperSource {
         return nil
     }
 
-    static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
 
     // MARK: - From the wallpaper settings
 
@@ -147,13 +151,13 @@ nonisolated enum WallpaperSource {
         let crop = CGRect(x: (e.midX - size.width / 2).rounded(), y: (e.midY - size.height / 2).rounded(),
                           width: size.width, height: size.height)
         let output = image
-            .applyingGaussianBlur(sigma: 40)
+            .applyingGaussianBlur(sigma: 10)
             .settingAlphaOne(in: .infinite)
             .applyingFilter("CIColorControls", parameters: [
                 kCIInputSaturationKey: 1.15,
                 kCIInputBrightnessKey: 0.0,
             ])
             .cropped(to: crop)
-        return CIContext().createCGImage(output, from: crop)
+        return context.createCGImage(output, from: crop)
     }
 }

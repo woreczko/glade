@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// How one grid cell is drawn. Changing any value re-renders every cell.
 nonisolated struct CellStyle: Hashable {
@@ -11,7 +12,6 @@ nonisolated struct CellStyle: Hashable {
     /// Room around the icon for its soft shadow.
     var pad: CGFloat { (iconPt * 0.14).rounded() }
     var labelHeight: CGFloat { showName ? (fontPt * 1.5).rounded(.up) : 0 }
-    var labelGap: CGFloat { showName ? (iconPt * 0.1).rounded() - pad * 0.6 : 0 }
     var size: CGSize {
         CGSize(width: max(iconPt + pad * 2, labelWidthPt).rounded(.up),
                height: showName
@@ -62,12 +62,38 @@ nonisolated final class CellRenderer: @unchecked Sendable {
         case .app(let a): return cached(key: "drag|" + a.id, style: style) {
             self.render(name: "", style: bare) { Self.drawIcon(a, in: $0) }
         }
-        case .folder(let f): return render(name: "", style: bare) { Self.drawFolder(f, in: $0) }
+        case .folder(let f): return cached(key: "drag|" + folderKey(f), style: style) {
+            self.render(name: "", style: bare) { Self.drawFolder(f, in: $0) }
+        }
         }
     }
 
-    /// Render everything ahead of time, off the main thread.
-    func prewarm(_ entries: [GridEntry], style: CellStyle) {
+    /// Render everything ahead of time on the cell queue. Queued runs go one after another,
+    /// so a second request finds the first one's work done instead of drawing it all again.
+    func prewarmInBackground(_ entries: [GridEntry], style: CellStyle) {
+        queue.async { [self] in
+            prewarm(entries, style: style)
+            prune(keeping: entries)
+        }
+    }
+
+    /// Drop bitmaps of apps that are gone, renamed folders and old drag images.
+    private func prune(keeping entries: [GridEntry]) {
+        var keep = Set<String>()
+        for entry in entries {
+            switch entry {
+            case .app(let a): keep.insert(a.id)
+            case .folder(let f):
+                keep.insert(folderKey(f))
+                f.apps.forEach { keep.insert($0.id) }
+            }
+        }
+        lock.lock()
+        cache = cache.filter { keep.contains($0.key) }
+        lock.unlock()
+    }
+
+    private func prewarm(_ entries: [GridEntry], style: CellStyle) {
         func warmApp(_ a: AppItem) {
             warm(key: a.id, style: style) { self.render(name: a.name, style: style) { Self.drawIcon(a, in: $0) } }
         }
@@ -108,7 +134,7 @@ nonisolated final class CellRenderer: @unchecked Sendable {
             if !pending.contains(pendingKey) {
                 pending.insert(pendingKey)
                 queue.async { [self] in
-                    let image = make()
+                    let image = autoreleasepool { make() }
                     lock.lock()
                     pending.remove(pendingKey)
                     cache[key] = (style, image)
@@ -140,7 +166,9 @@ nonisolated final class CellRenderer: @unchecked Sendable {
         let current = cache[key]?.style == style
         lock.unlock()
         guard !current else { return }
-        let image = make()
+        // Off the main thread nothing drains autoreleased icons, so without a pool
+        // every decoded icon stays alive until the whole prewarm ends.
+        let image = autoreleasepool { make() }
         lock.lock()
         cache[key] = (style, image)
         lock.unlock()
@@ -228,6 +256,18 @@ nonisolated final class CellRenderer: @unchecked Sendable {
                               y: topY - CGFloat(r + 1) * mini - CGFloat(r) * gap,
                               width: mini, height: mini)
             drawIcon(app, in: cell)
+        }
+    }
+}
+
+extension Image {
+    /// Shows a rendered bitmap as its CGImage, so Core Animation can use it as is
+    /// instead of keeping a second copy of every cell.
+    init(cell ns: NSImage) {
+        if let cg = ns.cgImage(forProposedRect: nil, context: nil, hints: nil), ns.size.width > 0 {
+            self.init(decorative: cg, scale: CGFloat(cg.width) / ns.size.width)
+        } else {
+            self.init(nsImage: ns)
         }
     }
 }

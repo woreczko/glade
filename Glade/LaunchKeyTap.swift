@@ -18,7 +18,6 @@ final class LaunchKeyTap {
 
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
-    var isRunning: Bool { tap != nil }
 
     /// Starts now if permission is granted; otherwise shows the system prompt and starts once granted.
     func enable() {
@@ -77,7 +76,6 @@ final class LaunchKeyTap {
             return Unmanaged.passUnretained(event)
         }
         let code = event.getIntegerValueField(.keyboardEventKeycode)
-        if code >= 120 { Self.log.notice("key \(code, privacy: .public) type \(type.rawValue, privacy: .public)") }
 
         let modifiers = event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift])
         guard Self.keyCodes.contains(code), modifiers.isEmpty else { return Unmanaged.passUnretained(event) }

@@ -128,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] paths in
                 self?.store.extraSources = paths
-                self?.store.refreshInBackground {}
+                self?.store.refreshInBackground(force: true) {}
             }
             .store(in: &cancellables)
         // Window mode or background picked in settings: show it right away.
@@ -252,6 +252,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func closeSettings() {
         settingsWindow?.orderOut(nil)
+        // Throw the view away: its key monitor and timer must not outlive the window.
+        settingsWindow?.contentView = nil
+        settingsWindow = nil
         launcher.regainFocus()
     }
 
