@@ -2,20 +2,12 @@
 // frosted glass with a 2×2 of app tiles.
 // Usage: swift scripts/make_icon.swift <output.png>
 import AppKit
+import SwiftUI
 
-/// The macOS icon shape: a superellipse, whose corners flow into the sides (not plain arcs).
-func squircle(_ r: NSRect, n: CGFloat = 5) -> NSBezierPath {
-    let p = NSBezierPath()
-    let a = r.width / 2, b = r.height / 2
-    for i in 0...720 {
-        let t = CGFloat(i) / 720 * 2 * .pi
-        let ct = cos(t), st = sin(t)
-        let x = r.midX + a * (ct < 0 ? -1 : 1) * pow(abs(ct), 2 / n)
-        let y = r.midY + b * (st < 0 ? -1 : 1) * pow(abs(st), 2 / n)
-        i == 0 ? p.move(to: NSPoint(x: x, y: y)) : p.line(to: NSPoint(x: x, y: y))
-    }
-    p.close()
-    return p
+/// The macOS icon shape: Apple's continuous-corner rounded square. A corner of 26% of the side
+/// matches the system icons' outline to the pixel (measured against Apps.app at 1024 px).
+func squircle(_ r: NSRect) -> NSBezierPath {
+    NSBezierPath(cgPath: RoundedRectangle(cornerRadius: r.width * 214 / 824, style: .continuous).path(in: r).cgPath)
 }
 import CoreImage
 
