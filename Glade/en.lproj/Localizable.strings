@@ -196,3 +196,7 @@
 "Dziękujemy, zgłoszenie wysłane." = "Thanks, your report was sent.";
 "Nie udało się wysłać. Sprawdź internet i spróbuj znowu." = "Couldn't send. Check your connection and try again.";
 "Glade ciemna" = "Glade Dark";
+"Nowa ikona z dwiema szybkami, do wyboru jasna, ciemna albo systemowa" = "A new icon with two glass panes, in light, dark or the system one";
+"Zgłaszanie błędów i sugestii z menu na pasku" = "Report bugs and send suggestions from the menu bar";
+"Dużo mniej pamięci w tle" = "Much less memory in the background";
+"Zaokrąglenia ikon i folderów jak w macOS" = "Icon and folder corners shaped like macOS";

@@ -9,7 +9,10 @@ struct Release { let version: String; let date: String; let items: [String] }
 var RELEASES: [Release] {[
     Release(version: "1.0.2", date: "14.12.2026", items: [
         L("Karta powitalna i ta lista nowości"),
-        L("Nowa biała ikona z dwiema szybkami"),
+        L("Nowa ikona z dwiema szybkami, do wyboru jasna, ciemna albo systemowa"),
+        L("Zgłaszanie błędów i sugestii z menu na pasku"),
+        L("Dużo mniej pamięci w tle"),
+        L("Zaokrąglenia ikon i folderów jak w macOS"),
         L("Zaznaczenie w wyszukiwaniu: równa, ciemna ramka wokół ikony"),
         L("Nazwy aplikacji bliżej ikon"),
         L("Ustawienia: proste ikonki zakładek, przyciski z obrysem, okno bez przewijania"),
