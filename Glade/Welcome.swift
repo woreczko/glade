@@ -7,6 +7,9 @@ struct Release { let version: String; let date: String; let items: [String] }
 
 /// Newest first. Add an entry here with every release.
 var RELEASES: [Release] {[
+    Release(version: "1.0.4", date: "14.12.2026", items: [
+        L("Płynniejsze animacje w karcie powitalnej"),
+    ]),
     Release(version: "1.0.3", date: "14.12.2026", items: [
         L("Opcja „Pokazuj w Docku”: klik w ikonę otwiera siatkę"),
         L("Niebieska kropka przy nowo zainstalowanych aplikacjach"),

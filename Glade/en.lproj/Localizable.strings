@@ -210,3 +210,6 @@
 "Wyszukiwanie wybacza literówki i zna angielskie nazwy" = "Search forgives typos and knows English names";
 "⌘-klik zaznacza kilka ikon, przeciągasz je razem" = "⌘-click selects several icons to drag together";
 "Mniej pamięci, gdy Glade długo czeka w tle" = "Less memory while Glade waits in the background";
+
+/* 1.0.4 */
+"Płynniejsze animacje w karcie powitalnej" = "Smoother animations on the welcome card";
