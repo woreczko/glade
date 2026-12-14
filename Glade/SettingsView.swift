@@ -903,49 +903,24 @@ private struct AdvancedTab: View {
 // MARK: - About
 
 private struct AboutTab: View {
-    private var layoutFile: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Glade/layout.json")
-    }
-
     var body: some View {
         VStack(spacing: 8) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112)
-                .overlay(alignment: .topTrailing) {
-                    Text("Nasza").font(.system(size: 10, weight: .semibold)).foregroundStyle(.black)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Capsule().fill(.white))
-                        .overlay(Capsule().strokeBorder(.black.opacity(0.15)))
-                        .offset(x: 6, y: 4)
-                }
             Text("Glade").font(.system(size: 20, weight: .semibold)).padding(.top, 4)
             Text(version)
                 .font(.system(size: 11, weight: .medium))
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Capsule().fill(Color.primary.opacity(0.08)))
+            Text("Klasyczny Launchpad na nowym macOS.")
+                .font(.system(size: 13)).foregroundStyle(.secondary)
+                .padding(.top, 10)
+            Text("© 2026 Theory Field")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 14)
-        .padding(.bottom, 22)
-        Card {
-            Row(title: "Podpis") { Text("Developer ID").font(.system(size: 13)).foregroundStyle(Color.accentColor) }
-            Row(title: "Układ ikon") {
-                Button("layout.json") { NSWorkspace.shared.activateFileViewerSelecting([layoutFile]) }
-                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-            }
-            Row(title: "Projekt", divider: false) {
-                Button("github.com/woreczko/glade") {
-                    NSWorkspace.shared.open(URL(string: "https://github.com/woreczko/glade")!)
-                }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-            }
-        }
-        Text("Nasz własny Launchpad. Tylko dla nas.")
-            .font(.system(size: 13)).foregroundStyle(Color.accentColor)
-            .frame(maxWidth: .infinity).padding(.top, 14)
-        Text("© 2026 Glade")
-            .font(.system(size: 12)).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity).padding(.top, 12)
+        .padding(.bottom, 10)
     }
 
     private var version: String {
