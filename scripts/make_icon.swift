@@ -64,15 +64,26 @@ do {
     let rep = newRep()
     draw(rep) {
         whiteTile()
+        // A soft shadow under each pane, so they lift off the tile.
+        let paneShadow = NSShadow()
+        paneShadow.shadowColor = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.55, alpha: 0.25)
+        paneShadow.shadowBlurRadius = 30; paneShadow.shadowOffset = NSSize(width: 0, height: -14)
+        NSGraphicsContext.current!.saveGraphicsState()
+        paneShadow.set()
         NSGraphicsContext.current!.cgContext.draw(back.cgImage!, in: CGRect(x: 0, y: 0, width: S, height: S))
+        NSGraphicsContext.current!.restoreGraphicsState()
         let front = NSBezierPath(roundedRect: NSRect(x: 192, y: 192, width: 475, height: 475), xRadius: 132, yRadius: 132)
+        NSGraphicsContext.current!.saveGraphicsState()
+        paneShadow.set()
+        c(1, 1, 1).setFill(); front.fill()
+        NSGraphicsContext.current!.restoreGraphicsState()
         glass(back: back, front: front, tint: c(0.55, 0.68, 1, 0.42))
         // A 2×2 of rounded app tiles on the glass.
         let t: CGFloat = 137, gap: CGFloat = 45
         let start = NSPoint(x: 192 + (475 - (t * 2 + gap)) / 2, y: 192 + (475 - (t * 2 + gap)) / 2)
         let tileShadow = NSShadow()
-        tileShadow.shadowColor = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.6, alpha: 0.22)
-        tileShadow.shadowBlurRadius = 10; tileShadow.shadowOffset = NSSize(width: 0, height: -3)
+        tileShadow.shadowColor = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.6, alpha: 0.3)
+        tileShadow.shadowBlurRadius = 14; tileShadow.shadowOffset = NSSize(width: 0, height: -5)
         tileShadow.set()
         for i in 0..<4 {
             let r = NSRect(x: start.x + CGFloat(i % 2) * (t + gap), y: start.y + CGFloat(i / 2) * (t + gap), width: t, height: t)
