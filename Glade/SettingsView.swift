@@ -447,7 +447,7 @@ private struct ThemeThumb: View {
             }
             .frame(width: 76, height: 52)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .overlay(RoundedRectangle(cornerRadius: 5 + 3, style: .continuous)   // nested: inner 5 + gap 3
                 .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2).padding(-3))
             Text(mode.title).font(.system(size: 12)).foregroundStyle(selected ? .primary : .secondary)
                 .lineLimit(1).fixedSize()
@@ -723,7 +723,7 @@ private struct ModeThumb: View {
             }
             .frame(width: 80, height: 52)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .overlay(RoundedRectangle(cornerRadius: 5 + 3, style: .continuous)   // nested: inner 5 + gap 3
                 .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2).padding(-3))
             Text(mode.title).font(.system(size: 13)).foregroundStyle(selected ? .primary : .secondary)
         }

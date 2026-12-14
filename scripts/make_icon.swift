@@ -66,7 +66,7 @@ let blue = c(0.12, 0.36, 1), teal = c(0.1, 0.75, 0.7), green = c(0.2, 0.72, 0.38
 do {
     let back = newRep()
     draw(back) {
-        NSGradient(colors: [c(0.3, 0.55, 1), blue])!.draw(in: NSBezierPath(roundedRect: NSRect(x: 357, y: 357, width: 475, height: 475), xRadius: 132, yRadius: 132), angle: -90)
+        NSGradient(colors: [c(0.3, 0.55, 1), blue])!.draw(in: squircle(NSRect(x: 357, y: 357, width: 475, height: 475)), angle: -90)
     }
     let rep = newRep()
     draw(rep) {
@@ -79,7 +79,7 @@ do {
         paneShadow.set()
         NSGraphicsContext.current!.cgContext.draw(back.cgImage!, in: CGRect(x: 0, y: 0, width: S, height: S))
         NSGraphicsContext.current!.restoreGraphicsState()
-        let front = NSBezierPath(roundedRect: NSRect(x: 192, y: 192, width: 475, height: 475), xRadius: 132, yRadius: 132)
+        let front = squircle(NSRect(x: 192, y: 192, width: 475, height: 475))
         NSGraphicsContext.current!.saveGraphicsState()
         paneShadow.set()
         c(1, 1, 1).setFill(); front.fill()
@@ -95,7 +95,9 @@ do {
         for i in 0..<4 {
             let r = NSRect(x: start.x + CGFloat(i % 2) * (t + gap), y: start.y + CGFloat(i / 2) * (t + gap), width: t, height: t)
             NSColor.white.withAlphaComponent(0.95).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 40, yRadius: 40).fill()
+            // Nested corners: the tile's radius is the pane's minus the gap to its edge, so both share a centre.
+            let paneRadius = 475.0 * 214 / 824, inset = start.x - 192
+            NSBezierPath(cgPath: RoundedRectangle(cornerRadius: paneRadius - inset, style: .continuous).path(in: r).cgPath).fill()
         }
     }
     save(rep, out)

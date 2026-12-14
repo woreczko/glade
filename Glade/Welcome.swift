@@ -244,7 +244,7 @@ private struct DemoFolder: View {
             let merge = ease(t, 0.5, 0.62) * (1 - ease(t, 0.9, 0.98))
             ZStack {
                 // The folder that appears.
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 22 * 0.24 + (66 - 22 * 2 - 5) / 2, style: .continuous)
                     .fill(.white.opacity(0.35))
                     .frame(width: 66, height: 66)
                     .overlay {
@@ -292,7 +292,7 @@ private struct DemoSearch: View {
                             .padding(6)
                             .background {
                                 if match && found {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 52 * 0.24 + 6, style: .continuous)
                                         .fill(Color(red: 0.02, green: 0.09, blue: 0.27).opacity(0.62))
                                 }
                             }

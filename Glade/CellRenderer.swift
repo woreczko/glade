@@ -237,17 +237,21 @@ nonisolated final class CellRenderer: @unchecked Sendable {
     /// Launchpad-style folder: a frosted rounded square with up to nine tiny icons.
     private static func drawFolder(_ folder: FolderItem, in rect: NSRect) {
         let box = rect.insetBy(dx: rect.width * 0.06, dy: rect.width * 0.06)
-        let radius = box.width * 0.225
-        let shape = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
+        let mini = box.width * 0.235
+        let gap = box.width * 0.065
+        let grid = mini * 3 + gap * 2
+        // Nested corners: the folder's radius is a mini icon's visible corner plus the gap from the
+        // folder's edge to that icon's art (icon art is 80.6% of its square, its corner 22.4% of the art).
+        let art = mini * 0.806
+        let edgeGap = (box.width - grid) / 2 + (mini - art) / 2
+        let radius = art * 0.224 + edgeGap
+        let shape = NSBezierPath(cgPath: RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: box).cgPath)
         NSColor.white.withAlphaComponent(0.26).setFill()
         shape.fill()
         NSColor.white.withAlphaComponent(0.35).setStroke()
         shape.lineWidth = max(1, box.width * 0.012)
         shape.stroke()
 
-        let mini = box.width * 0.235
-        let gap = box.width * 0.065
-        let grid = mini * 3 + gap * 2
         let originX = box.midX - grid / 2
         let topY = box.midY + grid / 2
         for (i, app) in folder.apps.prefix(9).enumerated() {
