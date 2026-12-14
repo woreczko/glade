@@ -26,7 +26,10 @@ func whiteTile() {
     let sh = NSShadow(); sh.shadowColor = .black.withAlphaComponent(0.22); sh.shadowBlurRadius = 26; sh.shadowOffset = NSSize(width: 0, height: -10)
     NSGraphicsContext.current!.saveGraphicsState(); sh.set(); NSColor.white.setFill(); tileShape.fill(); NSGraphicsContext.current!.restoreGraphicsState()
     NSGraphicsContext.current!.saveGraphicsState(); tileShape.addClip()
-    NSGradient(colors: [c(1, 1, 1), c(0.93, 0.95, 0.97)])!.draw(in: tileRect, angle: -90)
+    NSGradient(colors: [c(0.97, 0.975, 0.985), c(0.88, 0.9, 0.93)])!.draw(in: tileRect, angle: -90)
+    // A soft round blue glow behind the panes.
+    NSGradient(colors: [c(0.45, 0.62, 1, 0.55), c(0.55, 0.7, 1, 0)])!
+        .draw(fromCenter: NSPoint(x: 512, y: 500), radius: 0, toCenter: NSPoint(x: 512, y: 500), radius: 380, options: [])
     NSGraphicsContext.current!.restoreGraphicsState()
 }
 
