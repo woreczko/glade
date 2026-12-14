@@ -14,7 +14,10 @@ nonisolated struct CellStyle: Hashable {
     var labelGap: CGFloat { showName ? (iconPt * 0.1).rounded() - pad * 0.6 : 0 }
     var size: CGSize {
         CGSize(width: max(iconPt + pad * 2, labelWidthPt).rounded(.up),
-               height: (pad + iconPt + pad * 0.6 + max(0, labelGap) + labelHeight + 4).rounded(.up))
+               height: showName
+                   // The app art ends about 9% above the icon square's bottom: start the name just below the art.
+                   ? (pad + iconPt * 0.95 + labelHeight + 4).rounded(.up)
+                   : (pad + iconPt + pad * 0.6).rounded(.up))
     }
     /// Where the icon square sits inside the cell bitmap (AppKit coordinates, origin bottom-left).
     var iconRect: NSRect {
