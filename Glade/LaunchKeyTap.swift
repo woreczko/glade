@@ -3,13 +3,13 @@ import ApplicationServices
 import os
 
 /// Catches the physical F4 key (Spotlight icon on new Mac keyboards, Launchpad icon on older ones)
-/// when it is pressed without fn, and opens Polana instead.
+/// when it is pressed without fn, and opens Glade instead.
 ///
 /// Needs Accessibility permission, because it has to stop the key from reaching the system.
 final class LaunchKeyTap {
     /// 131 = Launchpad key (older keyboards), 177 = Spotlight key (F4 on Apple silicon MacBooks).
     static let keyCodes: Set<Int64> = [131, 177]
-    static let log = Logger(subsystem: "pl.polana.Polana", category: "keys")
+    static let log = Logger(subsystem: "pl.glade.Glade", category: "keys")
 
     var onPress: (() -> Void)?
     private var tap: CFMachPort?

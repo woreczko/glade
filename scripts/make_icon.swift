@@ -1,4 +1,4 @@
-// Draws the Polana app icon: a green meadow tile with a 3×3 grid.
+// Draws the Glade app icon: a green meadow tile with a 3×3 grid.
 // Usage: swift scripts/make_icon.swift <output.png>
 import AppKit
 

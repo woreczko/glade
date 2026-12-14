@@ -15,7 +15,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .interface: L("Wygląd")
         case .apps: L("Aplikacje")
         case .advanced: L("Więcej")
-        case .about: L("O Polanie")
+        case .about: L("O Glade")
         }
     }
     /// Window height for this tab, as in the reference.
@@ -232,6 +232,7 @@ private struct SmallButton: View {
 private struct GeneralTab: View {
     @ObservedObject var prefs: Prefs
     @State private var launchLanguage = Prefs.shared.language
+    @State private var autoUpdates = Updates.updater.automaticallyChecksForUpdates
     @State private var loginEnabled = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var axTrusted = LaunchKeyTap.isTrusted
@@ -240,8 +241,13 @@ private struct GeneralTab: View {
     var body: some View {
         Section_(title: "Uruchamianie") {
             Card {
-                Row(title: "Uruchamiaj przy logowaniu", note: loginError, divider: false) {
+                Row(title: "Uruchamiaj przy logowaniu", note: loginError) {
                     Switch(isOn: $loginEnabled).onChange(of: loginEnabled) { _, on in setLogin(on) }
+                }
+                Row(title: "Sprawdzaj aktualizacje automatycznie", divider: false) {
+                    Switch(isOn: $autoUpdates).onChange(of: autoUpdates) { _, on in
+                        Updates.updater.automaticallyChecksForUpdates = on
+                    }
                 }
             }
             Card {
@@ -312,7 +318,7 @@ private struct GeneralTab: View {
     }
 }
 
-/// Theme choice drawn like the display mode previews: a tiny Polana window in light or dark,
+/// Theme choice drawn like the display mode previews: a tiny Glade window in light or dark,
 /// split diagonally for "System", with a blue frame around the chosen one.
 private struct ThemeThumb: View {
     let mode: AppearanceMode
@@ -718,11 +724,11 @@ private struct AdvancedTab: View {
     var body: some View {
         Section_(title: "Zachowanie") {
             Card {
-                Row(title: "Pokazuj Polanę na") {
+                Row(title: "Pokazuj Glade na") {
                     ValueMenu(selection: $prefs.screen, options: ScreenChoice.allCases.map { ($0, $0.title) })
                 }
                 Row(title: "Powrót na pierwszą stronę",
-                    note: "Otwieraj od pierwszej strony albo tam, gdzie skończyłeś przy ponownym otwarciu Polany") {
+                    note: "Otwieraj od pierwszej strony albo tam, gdzie skończyłeś przy ponownym otwarciu Glade") {
                     ValueMenu(selection: $prefs.returnAfter,
                               options: [(0, "Zawsze"), (1, "Po 1 minucie"), (5, "Po 5 minutach"),
                                         (15, "Po 15 minutach"), (-1, "Nigdy")])
@@ -734,7 +740,7 @@ private struct AdvancedTab: View {
         Section_(title: "Układ") {
             Card {
                 Row(title: "Kopia układu",
-                    note: message ?? "Importuj albo eksportuj układ Polany, żeby zrobić kopię, przywrócić ją albo przenieść na inny Mac") {
+                    note: message ?? "Importuj albo eksportuj układ Glade, żeby zrobić kopię, przywrócić ją albo przenieść na inny Mac") {
                     EmptyView()
                 }
                 HStack(spacing: 8) {
@@ -769,7 +775,7 @@ private struct AdvancedTab: View {
 
     private func exportLayout() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Polana-uklad.json"
+        panel.nameFieldStringValue = "Glade-uklad.json"
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url, let data = store.exportLayout() else { return }
         do {
@@ -784,7 +790,7 @@ private struct AdvancedTab: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
-        message = store.importLayout(data) ? L("Wczytano układ z %@", url.lastPathComponent) : L("To nie jest plik układu Polany.")
+        message = store.importLayout(data) ? L("Wczytano układ z %@", url.lastPathComponent) : L("To nie jest plik układu Glade.")
     }
 }
 
@@ -793,7 +799,7 @@ private struct AdvancedTab: View {
 private struct AboutTab: View {
     private var layoutFile: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Polana/layout.json")
+            .appendingPathComponent("Glade/layout.json")
     }
 
     var body: some View {
@@ -806,7 +812,7 @@ private struct AboutTab: View {
                         .overlay(Capsule().strokeBorder(.black.opacity(0.15)))
                         .offset(x: 6, y: 4)
                 }
-            Text("Polana").font(.system(size: 20, weight: .semibold)).padding(.top, 4)
+            Text("Glade").font(.system(size: 20, weight: .semibold)).padding(.top, 4)
             Text(version)
                 .font(.system(size: 11, weight: .medium))
                 .padding(.horizontal, 8).padding(.vertical, 3)
@@ -822,8 +828,8 @@ private struct AboutTab: View {
                     .buttonStyle(.plain).foregroundStyle(Color.accentColor)
             }
             Row(title: "Projekt", divider: false) {
-                Button("~/Developer/Polana") {
-                    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer/Polana")
+                Button("~/Developer/Glade") {
+                    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer/Glade")
                     NSWorkspace.shared.open(dir)
                 }
                 .buttonStyle(.plain).foregroundStyle(Color.accentColor)
@@ -832,7 +838,7 @@ private struct AboutTab: View {
         Text("Nasz własny Launchpad. Tylko dla nas.")
             .font(.system(size: 13)).foregroundStyle(Color.accentColor)
             .frame(maxWidth: .infinity).padding(.top, 14)
-        Text("© 2026 Polana")
+        Text("© 2026 Glade")
             .font(.system(size: 12)).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity).padding(.top, 12)
     }
@@ -852,7 +858,7 @@ private struct AboutFooter: View {
             HStack(spacing: 0) {
                 Spacer()
                 HStack(spacing: 0) {
-                    Button("Odśwież") { store.refreshInBackground {} }.padding(.horizontal, 10)
+                    Button("Sprawdź aktualizacje") { Updates.check() }.padding(.horizontal, 10)
                     Rectangle().fill(Color.primary.opacity(0.2)).frame(width: 1, height: 13)
                     Button("Uruchom ponownie") { controller.restart() }.padding(.horizontal, 10)
                 }

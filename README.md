@@ -1,17 +1,30 @@
-# Polana
+# Glade
 
-Nasz własny Launchpad dla nowego macOS. Tylko dla nas.
+The classic Launchpad, back on macOS 26 and later. Free, open source.
+Klasyczny Launchpad z powrotem na macOS 26 i nowszym. Za darmo.
 
-## Jak używać
-- **Otwieranie:** F4 (z fn), kliknięcie ikony Polany w Docku albo ikona siatki w pasku menu.
-- **Zamykanie:** Esc, kliknięcie w puste miejsce albo ⌘W.
-- **Strony:** przesuń dwoma palcami w bok, użyj kółka myszy, strzałek ← → albo kliknij kropki na dole.
-- **Szukanie:** po prostu pisz. Strzałki wybierają aplikację, Enter ją otwiera.
-- **Układanie ikon:** chwyć ikonę i przeciągnij. Przytrzymanie przy krawędzi ekranu przełącza stronę.
-- **Prawy przycisk na ikonie:** Pokaż w Finderze, Ukryj w Polanie, Przenieś do Kosza.
-- **Ustawienia (⌘,):** siatka, rozmiar ikon, tło, skrót, uruchamianie przy logowaniu, ukryte aplikacje.
+**[Download Glade / Pobierz Glade](https://github.com/woreczko/glade/releases/latest/download/Glade.dmg)**: open the DMG and drag Glade to Applications. Updates install themselves.
 
-## Budowanie
+## Features
+- Full-screen grid of all apps with pages, folders, drag and drop, and search as you type
+- Background from your own desktop wallpaper (Aerials included), blurred
+- F4 key, your own shortcut, or a hot corner
+- Full screen or window mode; light, dark, or system theme
+- Sorting by name, date added, last opened, or most used
+- Hidden apps, extra app folders, layout backup
+- English and Polish
+
+## How to use
+- **Open:** F4, the menu bar icon, or your shortcut. **Close:** Esc or click an empty spot.
+- **Pages:** swipe with two fingers, use the scroll wheel, or ← →. ⌘↑ / ⌘↓ jump to the first and last page.
+- **Search:** just type. Arrows pick an app, Return opens it.
+- **Arrange:** drag an icon; drop it on another to make a folder.
+- **Uninstall:** hold Option and click ×.
+- **Settings:** ⌘, or the ⋯ button next to the search field.
+
+## Build
+Needs Xcode and [xcodegen](https://github.com/yonaskolb/XcodeGen).
 ```bash
 scripts/build.sh --install
 ```
+Signing uses a Developer ID certificate; change `DEVELOPMENT_TEAM` in `project.yml` to build under your own team.

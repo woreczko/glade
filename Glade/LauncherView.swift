@@ -17,13 +17,14 @@ nonisolated struct GridMetrics: Equatable {
     var cellW: CGFloat { (size.width - side * 2) / CGFloat(cols) }
     var cellH: CGFloat { max(40, (size.height - top - bottom) / CGFloat(rows)) }
     var icon: CGFloat {
-        let fit = min(cellW * 0.56, (cellH - (showNames ? 28 : 0)) * 0.84, 150)
+        let fit = min(cellW * 0.6, (cellH - (showNames ? 26 : 0)) * 0.84, 160)
         let value = min(fit * iconScale, cellW * 0.9, cellH - (showNames ? 26 : 4))
         return (value * 2).rounded() / 2
     }
 
     var cellStyle: CellStyle {
-        let font = max(12, min(15, icon * 0.14))
+        // Small, Launchpad-like names: about 13 pt on a laptop screen.
+        let font = max(11.5, min(13.5, icon * 0.105))
         return CellStyle(iconPt: icon,
                          labelWidthPt: min(cellW * 0.98, icon * 1.9).rounded(),
                          fontPt: (font * 2).rounded() / 2,
@@ -427,7 +428,7 @@ struct EntryCell: View {
                 }
             }
             Divider()
-            Button("Ukryj w Polanie") { controller.hideApp(item) }
+            Button("Ukryj w Glade") { controller.hideApp(item) }
             if !item.isSystem {
                 Button("Przenieś do Kosza…") { controller.trash(item) }
             }
@@ -496,7 +497,7 @@ struct FolderOverlay: View {
                             Button("Pokaż w Finderze") { controller.reveal(app) }
                             Button("Wyjmij z folderu") { controller.removeFromFolder(app, folderID: folder.id) }
                             Divider()
-                            Button("Ukryj w Polanie") { controller.hideApp(app) }
+                            Button("Ukryj w Glade") { controller.hideApp(app) }
                         }
                         .position(fm.center(i))
                 }

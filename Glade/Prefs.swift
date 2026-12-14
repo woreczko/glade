@@ -140,7 +140,7 @@ final class Prefs: ObservableObject {
 
     // Behaviour
     @Published var screen: ScreenChoice { didSet { d.set(screen.rawValue, forKey: "screen") } }
-    /// Minutes away after which Polana opens on page one again. -1 never, 0 always.
+    /// Minutes away after which Glade opens on page one again. -1 never, 0 always.
     @Published var returnAfter: Int { didSet { d.set(returnAfter, forKey: "returnAfter") } }
     @Published var optionToUninstall: Bool { didSet { d.set(optionToUninstall, forKey: "optionToUninstall") } }
 

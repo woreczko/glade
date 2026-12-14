@@ -1,10 +1,14 @@
-name: Polana
+name: Glade
 options:
-  bundleIdPrefix: pl.polana
+  bundleIdPrefix: pl.glade
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: pl
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.7.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -13,26 +17,32 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
-  Polana:
+  Glade:
     type: application
     platform: macOS
-    sources: [Polana]
+    sources: [Glade]
+    dependencies:
+      - package: Sparkle
     info:
-      path: Polana/Info.plist
+      path: Glade/Info.plist
       properties:
-        CFBundleName: Polana
+        CFBundleName: Glade
         CFBundleDevelopmentRegion: pl
         CFBundleLocalizations: [pl, en]
-        CFBundleDisplayName: Polana
+        CFBundleDisplayName: Glade
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
+        SUFeedURL: https://github.com/woreczko/glade/releases/latest/download/appcast.xml
+        SUPublicEDKey: "BxdLd3h4HLfMmu35SD5UttPQoK0buPSc1Voa8nGSBTo="
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
         LSApplicationCategoryType: public.app-category.utilities
-        NSHumanReadableCopyright: "Polana — tylko dla nas."
+        NSHumanReadableCopyright: "Glade — tylko dla nas."
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: pl.polana.Polana
-        PRODUCT_NAME: Polana
+        PRODUCT_BUNDLE_IDENTIFIER: pl.glade.Glade
+        PRODUCT_NAME: Glade
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "Developer ID Application"
         ENABLE_HARDENED_RUNTIME: YES

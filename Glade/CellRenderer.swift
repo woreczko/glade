@@ -35,10 +35,10 @@ nonisolated final class CellRenderer: @unchecked Sendable {
     private var cache: [String: (style: CellStyle, image: NSImage)] = [:]
     private var pending = Set<String>()
     private var notifyScheduled = false
-    private let queue = DispatchQueue(label: "pl.polana.cells", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "pl.glade.cells", qos: .userInitiated)
 
     /// Posted on the main thread when sharper bitmaps for a new size are ready.
-    static let didRender = Notification.Name("PolanaCellsRendered")
+    static let didRender = Notification.Name("GladeCellsRendered")
 
     func image(for item: AppItem, style: CellStyle) -> NSImage {
         cached(key: item.id, style: style) { self.render(name: item.name, style: style) { rect in

@@ -1,12 +1,26 @@
 import AppKit
 import SwiftUI
 import Combine
+import Sparkle
+import ServiceManagement
+
+/// Sparkle: checks GitHub for a newer Glade, shows what changed, installs it and restarts.
+enum Updates {
+    static let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    static var updater: SPUUpdater { controller.updater }
+
+    static func check() {
+        NSApp.activate()
+        controller.checkForUpdates(nil)
+    }
+}
 
 @main
-enum PolanaMain {
+enum GladeMain {
     static let delegate = AppDelegate()
 
     static func main() {
+        migrateFromPolana()
         let app = NSApplication.shared
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
@@ -15,6 +29,23 @@ enum PolanaMain {
 }
 
 /// Borderless settings panel that can still take the keyboard.
+/// The app used to be called Polana: bring its settings and icon layout over, once.
+private func migrateFromPolana() {
+    let d = UserDefaults.standard
+    guard !d.bool(forKey: "migratedFromPolana") else { return }
+    d.set(true, forKey: "migratedFromPolana")
+    if let old = UserDefaults.standard.persistentDomain(forName: "pl.polana.Polana") {
+        for (key, value) in old where d.object(forKey: key) == nil { d.set(value, forKey: key) }
+        // Polana started at login: keep that for Glade.
+        try? SMAppService.mainApp.register()
+    }
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    let oldDir = support.appendingPathComponent("Polana"), newDir = support.appendingPathComponent("Glade")
+    if FileManager.default.fileExists(atPath: oldDir.path), !FileManager.default.fileExists(atPath: newDir.path) {
+        try? FileManager.default.copyItem(at: oldDir, to: newDir)
+    }
+}
+
 final class SettingsPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -44,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = Updates.controller
         buildMainMenu()
         buildStatusItem()
         store.sortMode = prefs.sortMode
@@ -108,12 +140,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sink { [weak self] corner in self?.setHotCorner(corner) }
             .store(in: &cancellables)
 
-        // New apps installed while Polana is closed show up on the next open,
+        // New apps installed while Glade is closed show up on the next open,
         // and the wallpaper is recomputed when the desktop picture changes.
         if !launchedAsLoginItem { launcher.show() }
     }
 
-    /// Clicking Polana in the Dock or opening it again toggles the grid.
+    /// Clicking Glade in the Dock or opening it again toggles the grid.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if settingsWindow?.isVisible == true && !launcher.isShowing {
             settingsWindow?.makeKeyAndOrderFront(nil)
@@ -126,6 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Actions
 
     @objc func showLauncher() { launcher.show() }
+
+    @objc func checkForUpdates() {
+        launcher.hide(animated: false)
+        Updates.check()
+    }
 
     @objc func refreshApps() {
         IconCache.shared.clear()
@@ -267,15 +304,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "square.grid.3x3.fill", accessibilityDescription: "Polana")
+        item.button?.image = NSImage(systemSymbolName: "square.grid.3x3.fill", accessibilityDescription: "Glade")
         let menu = NSMenu()
         menu.delegate = self
-        menu.addItem(withTitle: L("Otwórz Polanę"), action: #selector(showLauncher), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Otwórz Glade"), action: #selector(showLauncher), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Odśwież listę aplikacji"), action: #selector(refreshApps), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Sprawdź aktualizacje…"), action: #selector(checkForUpdates), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: L("Ustawienia…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: L("Zakończ Polanę"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("Zakończ Glade"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         item.isVisible = prefs.showMenuBarIcon
         statusItem = item
@@ -286,10 +324,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let main = NSMenu()
 
         let appItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Polana")
+        let appMenu = NSMenu(title: "Glade")
         appMenu.addItem(withTitle: L("Ustawienia…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: L("Zakończ Polanę"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: L("Zakończ Glade"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         appItem.submenu = appMenu
         main.addItem(appItem)
 

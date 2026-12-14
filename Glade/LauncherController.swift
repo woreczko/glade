@@ -222,7 +222,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // MARK: - App actions
 
     func launch(_ item: AppItem) {
-        Logger(subsystem: "pl.polana.Polana", category: "launch")
+        Logger(subsystem: "pl.glade.Glade", category: "launch")
             .notice("Launch \(item.name, privacy: .public) (shown: \(self.state.shown), visible: \(self.panel.isVisible))")
         NSWorkspace.shared.openApplication(at: item.url, configuration: NSWorkspace.OpenConfiguration())
         hide()
@@ -629,7 +629,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     private func makePanel() {
         let p = LauncherPanel(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        // Like Spotlight: takes the keyboard without activating Polana, so macOS never refuses to show it.
+        // Like Spotlight: takes the keyboard without activating Glade, so macOS never refuses to show it.
         p.becomesKeyOnlyIfNeeded = false
         p.isOpaque = false
         p.backgroundColor = .clear

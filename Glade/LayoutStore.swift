@@ -65,7 +65,7 @@ final class LayoutStore: ObservableObject {
 
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Polana", isDirectory: true)
+            .appendingPathComponent("Glade", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("layout.json")
         if let data = try? Data(contentsOf: fileURL),

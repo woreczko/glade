@@ -10,7 +10,7 @@ import os
 /// so we read the wallpaper settings ourselves (~/Library/Application Support/com.apple.wallpaper)
 /// and take a frame from the wallpaper's video. Needs no permission.
 nonisolated enum WallpaperSource {
-    private static let log = Logger(subsystem: "pl.polana.Polana", category: "wallpaper")
+    private static let log = Logger(subsystem: "pl.glade.Glade", category: "wallpaper")
     private static let placeholder = "/System/Library/CoreServices/DefaultDesktop.heic"
     private static let wallpaperDir = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/com.apple.wallpaper")
