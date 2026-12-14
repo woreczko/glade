@@ -55,6 +55,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
     private var lastScrollTime: TimeInterval = 0
     private var wheelLockedUntil = Date.distantPast
     private var lastHidden = Date.distantPast
+    /// Hidden a while: the grid's views are let go (most of Glade's memory); the icon bitmaps stay,
+    /// so the next open is still instant.
+    private var sleepTimer: Timer?
+    static var sleepAfter: TimeInterval {
+        let custom = UserDefaults.standard.double(forKey: "sleepAfterSeconds")
+        return custom > 0 ? custom : 180
+    }
     private var backgroundTaken: [CGDirectDisplayID: Date] = [:]
     private var edgeTimer: Timer?
     private var edgeDirection = 0
@@ -102,7 +109,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         store.refreshInBackground { [weak self] in
             guard let self else { return }
             if self.state.page > self.pageCount - 1 { self.state.page = self.pageCount - 1 }
-            self.prewarm(for: screen)
+            // Asleep again by the time the scan ended: leave the bitmaps trimmed.
+            if self.panel.contentView != nil { self.prewarm(for: screen) }
         }
         let away = Date().timeIntervalSince(lastHidden)
         if prefs.returnAfter == 0 || (prefs.returnAfter > 0 && away > Double(prefs.returnAfter) * 60) {
@@ -123,6 +131,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
         state.windowMode = prefs.displayMode == .window
         state.screenSize = frame.size
 
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        if panel.contentView == nil {
+            attachContent()
+            prewarm(for: screen)
+        }
         applyLevel()
         panel.setFrame(frame, display: false)
         updateBackground(for: screen)
@@ -149,6 +163,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
                 $0 !== self.panel && $0.isVisible && ($0.styleMask.contains(.titled) || $0 is SettingsPanel)
             }
             if !otherWindows && NSApp.isActive { NSApp.hide(nil) }
+            self.scheduleSleep()
         }
         if animated {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16, execute: finish)
@@ -668,6 +683,36 @@ final class LauncherController: NSObject, NSWindowDelegate {
         CellRenderer.shared.prewarmInBackground(entries, style: style)
     }
 
+    /// The entries the next open puts on screen: its page and the ones either side.
+    private var firstOpenEntries: [GridEntry] {
+        let perPage = max(1, prefs.columns * prefs.rows)
+        let page = prefs.returnAfter == -1 ? state.page : 0
+        let lo = max(0, (page - 1) * perPage), hi = min(store.entries.count, (page + 2) * perPage)
+        return lo < hi ? Array(store.entries[lo..<hi]) : []
+    }
+
+    private func scheduleSleep() {
+        sleepTimer?.invalidate()
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: Self.sleepAfter, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.panel.isVisible else { return }
+                Logger(subsystem: "pl.glade.Glade", category: "memory").notice("Sleeping: grid views released")
+                self.panel.contentView = nil
+                CellRenderer.shared.trim(keeping: self.firstOpenEntries)
+                // Hand the freed pages back to the system once SwiftUI has let go of them.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { malloc_zone_pressure_relief(nil, 0) }
+            }
+        }
+        sleepTimer?.tolerance = 30
+    }
+
+    private func attachContent() {
+        let root = LauncherView(controller: self, store: store, prefs: prefs, state: state)
+        let hosting = NSHostingView(rootView: root)
+        hosting.sizingOptions = []
+        panel.contentView = hosting
+    }
+
     private func makePanel() {
         let p = LauncherPanel(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -682,12 +727,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
         p.hidesOnDeactivate = false
         p.isMovable = false
         p.delegate = self
-
-        let root = LauncherView(controller: self, store: store, prefs: prefs, state: state)
-        let hosting = NSHostingView(rootView: root)
-        hosting.sizingOptions = []
-        p.contentView = hosting
         panel = p
+        attachContent()
+        // Not opened yet after launch counts as hidden too.
+        scheduleSleep()
     }
 
     /// Show the last picture for this screen at once, then refresh it from the real wallpaper.

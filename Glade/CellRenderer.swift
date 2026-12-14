@@ -1,3 +1,4 @@
+import OSLog
 import AppKit
 import SwiftUI
 
@@ -74,6 +75,18 @@ nonisolated final class CellRenderer: @unchecked Sendable {
         queue.async { [self] in
             prewarm(entries, style: style)
             prune(keeping: entries)
+        }
+    }
+
+    /// Asleep: keep only what the first open shows (the pages around where it opens);
+    /// the rest is drawn again in the background as soon as Glade opens.
+    func trim(keeping entries: [GridEntry]) {
+        queue.async { [self] in
+            lock.lock(); let before = cache.count; lock.unlock()
+            prune(keeping: entries)
+            lock.lock(); let after = cache.count; lock.unlock()
+            Logger(subsystem: "pl.glade.Glade", category: "memory")
+                .notice("Trimmed icon bitmaps \(before) → \(after) (kept \(entries.count) entries)")
         }
     }
 
