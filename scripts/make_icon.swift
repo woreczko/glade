@@ -64,7 +64,7 @@ do {
         whiteTile()
         NSGraphicsContext.current!.cgContext.draw(back.cgImage!, in: CGRect(x: 0, y: 0, width: S, height: S))
         let front = NSBezierPath(roundedRect: NSRect(x: 270, y: 260, width: 360, height: 360), xRadius: 100, yRadius: 100)
-        glass(back: back, front: front, tint: c(0.74, 0.82, 1, 0.97))
+        glass(back: back, front: front, tint: c(0.55, 0.68, 1, 0.42))
         // A 2×2 of rounded app tiles on the glass.
         let t: CGFloat = 104, gap: CGFloat = 34
         let start = NSPoint(x: 270 + (360 - (t * 2 + gap)) / 2, y: 260 + (360 - (t * 2 + gap)) / 2)
