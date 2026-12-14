@@ -28,6 +28,8 @@ final class LayoutStore: ObservableObject {
     @Published private(set) var hiddenItems: [AppItem] = []
     /// Every visible app, including those inside folders (for search).
     @Published private(set) var allVisibleApps: [AppItem] = []
+    /// Apps installed since Glade first looked, not opened yet: a blue dot before the name, as in Launchpad.
+    @Published private(set) var newApps: Set<String> = []
 
     private var all: [String: AppItem] = [:]
     private var order: [String] = []                   // top level: app ids and folder ids
@@ -47,6 +49,7 @@ final class LayoutStore: ObservableObject {
         var order: [String]
         var hidden: [String]
         var folders: [String: SavedFolder]?
+        var fresh: [String]?
     }
 
     /// Apple apps in the order the old Launchpad showed them on page one.
@@ -62,16 +65,18 @@ final class LayoutStore: ObservableObject {
 
     static func isFolderID(_ id: String) -> Bool { id.hasPrefix("folder:") }
 
-    init() {
+    /// `fileURL` is only given by tests, so they never touch the real layout.
+    init(fileURL custom: URL? = nil) {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Glade", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        fileURL = dir.appendingPathComponent("layout.json")
+        if custom == nil { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        fileURL = custom ?? dir.appendingPathComponent("layout.json")
         if let data = try? Data(contentsOf: fileURL),
            let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             order = saved.order
             hidden = Set(saved.hidden)
             folders = saved.folders ?? [:]
+            newApps = Set(saved.fresh ?? [])
         }
     }
 
@@ -103,7 +108,8 @@ final class LayoutStore: ObservableObject {
         }
     }
 
-    private func apply(_ scanned: [AppItem]) {
+    /// Takes a fresh list of installed apps (internal so tests can feed their own).
+    func apply(_ scanned: [AppItem], markNew: Bool = true) {
         all = Dictionary(scanned.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let before = snapshot()
 
@@ -118,7 +124,9 @@ final class LayoutStore: ObservableObject {
             buildDefaultLayout(fresh)
         } else {
             order += fresh.sorted(by: Self.byName).map(\.id)
+            if markNew { newApps.formUnion(fresh.map(\.id)) }
         }
+        newApps = newApps.filter { all[$0] != nil }
         normalizeFolders()
         rebuild()
         if snapshot() != before { save() }
@@ -140,6 +148,32 @@ final class LayoutStore: ObservableObject {
     }
 
     func commit() { save() }
+
+    /// Move several entries together so they land side by side at a slot (⌘-selected group drag).
+    func moveGroup(_ ids: [String], to index: Int) {
+        var visible = entries.map(\.id)
+        let group = visible.filter { ids.contains($0) }
+        guard !group.isEmpty else { return }
+        // Where the slot is once the group is lifted out.
+        let before = visible.prefix(max(0, min(index, visible.count))).filter { !ids.contains($0) }.count
+        visible.removeAll { ids.contains($0) }
+        visible.insert(contentsOf: group, at: min(before, visible.count))
+        let visibleSet = Set(visible)
+        let next = visible + order.filter { !visibleSet.contains($0) }
+        guard next != order else { return }
+        order = next
+        rebuild()
+    }
+
+    /// Drop several apps onto an entry: the first one makes (or joins) the folder, the rest follow.
+    /// Folders in the group stay where they are. Returns the folder.
+    @discardableResult
+    func mergeGroup(_ ids: [String], onto targetID: String) -> String? {
+        let apps = ids.filter { !Self.isFolderID($0) && $0 != targetID }
+        guard let first = apps.first, let folderID = merge(first, onto: targetID) else { return nil }
+        for id in apps.dropFirst() { merge(id, onto: folderID) }
+        return folderID
+    }
 
     /// Drop an app onto another entry. Returns the folder that now holds it.
     @discardableResult
@@ -268,7 +302,8 @@ final class LayoutStore: ObservableObject {
         order = saved.order
         hidden = Set(saved.hidden)
         folders = saved.folders ?? [:]
-        apply(Array(all.values))
+        // Apps missing from the imported layout are not "new": they were just not on the other Mac.
+        apply(Array(all.values), markNew: false)
         save()
         return true
     }
@@ -325,8 +360,14 @@ final class LayoutStore: ObservableObject {
         if hiddenList != hiddenItems { hiddenItems = hiddenList }
     }
 
+    /// The app was opened: it is not new any more.
+    func markSeen(_ id: String) {
+        guard newApps.remove(id) != nil else { return }
+        save()
+    }
+
     private func save() {
-        let saved = Saved(order: order, hidden: Array(hidden).sorted(), folders: folders)
+        let saved = Saved(order: order, hidden: Array(hidden).sorted(), folders: folders, fresh: Array(newApps).sorted())
         if let data = try? JSONEncoder().encode(saved) {
             try? data.write(to: fileURL, options: .atomic)
         }

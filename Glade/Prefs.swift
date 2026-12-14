@@ -128,6 +128,7 @@ final class Prefs: ObservableObject {
     /// Hot corner fires only with this key held (0 none, 1 ⌘, 2 ⌥, 3 ⌃, 4 ⇧), to avoid accidents.
     @Published var hotCornerModifier: Int { didSet { d.set(hotCornerModifier, forKey: "hotCornerModifier") } }
     @Published var hideDock: Bool { didSet { d.set(hideDock, forKey: "hideDock") } }
+    @Published var showInDock: Bool { didSet { d.set(showInDock, forKey: "showInDock") } }
     @Published var clickEmptyToClose: Bool { didSet { d.set(clickEmptyToClose, forKey: "clickEmptyToClose") } }
     /// Interface language; takes effect after a restart.
     @Published var language: AppLanguage {
@@ -169,6 +170,7 @@ final class Prefs: ObservableObject {
         hotCorner = HotCorner(rawValue: d.string(forKey: "hotCorner") ?? "") ?? .off
         hotCornerModifier = d.integer(forKey: "hotCornerModifier")
         hideDock = d.bool(forKey: "hideDock")
+        showInDock = d.bool(forKey: "showInDock")
         clickEmptyToClose = d.bool(forKey: "clickEmptyToClose")
         language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .system
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .system

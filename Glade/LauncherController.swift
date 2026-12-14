@@ -17,6 +17,10 @@ final class LauncherState: ObservableObject {
     @Published var scrollOffset: CGFloat = 0
     @Published var shown = false
     @Published var selected = 0
+    /// Arrow keys on the grid (no search): the highlighted entry, as an index into all entries.
+    @Published var gridSelection: Int?
+    /// ⌘-click picks several icons; dragging one of them takes them all.
+    @Published var picked: Set<String> = []
     @Published var draggingID: String?
     @Published var dragPoint: CGPoint = .zero
     @Published var background: NSImage?
@@ -107,6 +111,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         state.page = min(state.page, pageCount - 1)
         state.query = ""
         state.selected = 0
+        state.gridSelection = nil
+        state.picked = []
         state.scrollOffset = 0
         state.draggingID = nil
         state.openFolderID = nil
@@ -224,14 +230,28 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // MARK: - App actions
 
     func launch(_ item: AppItem) {
+        store.markSeen(item.id)
         Logger(subsystem: "pl.glade.Glade", category: "launch")
             .notice("Launch \(item.name, privacy: .public) (shown: \(self.state.shown), visible: \(self.panel.isVisible))")
         NSWorkspace.shared.openApplication(at: item.url, configuration: NSWorkspace.OpenConfiguration())
         hide()
     }
 
+    /// ⌘-click: add the icon to the picked group, or take it out.
+    func togglePicked(_ entry: GridEntry) {
+        if state.picked.contains(entry.id) { state.picked.remove(entry.id) } else { state.picked.insert(entry.id) }
+    }
+
+    /// The entries that move with the one being dragged, in grid order.
+    var dragGroup: [String] {
+        guard let id = state.draggingID else { return [] }
+        guard state.picked.count > 1, state.picked.contains(id) else { return [id] }
+        return store.entries.map(\.id).filter { state.picked.contains($0) }
+    }
+
     /// Click on a grid entry: launch the app or open the folder.
     func activate(_ entry: GridEntry) {
+        state.picked = []
         switch entry {
         case .app(let a): launch(a)
         case .folder(let f): openFolder(f.id)
@@ -419,7 +439,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         let nearCenter = hypot(point.x - cx, point.y - iconCenterY) < m.icon * 0.36
 
         // Hovering right over another icon: get ready to make (or fill) a folder instead of reordering.
-        if case .app = entry, target.id != entry.id, nearCenter {
+        let group = dragGroup
+        if case .app = entry, !group.contains(target.id), nearCenter {
             if mergeCandidate != target.id {
                 cancelMerge()
                 mergeCandidate = target.id
@@ -436,21 +457,23 @@ final class LauncherController: NSObject, NSWindowDelegate {
         }
         cancelMerge()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-            store.move(entry.id, to: targetIndex)
+            if group.count > 1 { store.moveGroup(group, to: targetIndex) } else { store.move(entry.id, to: targetIndex) }
         }
     }
 
     func dragEnded() {
         disarmEdge()
         let dragged = state.draggingID
+        let group = dragGroup
         let target = state.mergeTargetID
         cancelMerge()
+        if group.count > 1 { state.picked = [] }
         if let dragged, let target {
             let wasFolder = LayoutStore.isFolderID(target)
             var folderID: String?
             withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                 state.draggingID = nil
-                folderID = store.merge(dragged, onto: target)
+                folderID = group.count > 1 ? store.mergeGroup(group, onto: target) : store.merge(dragged, onto: target)
             }
             // A brand new folder opens right away with its name ready to change, like Launchpad.
             if !wasFolder, let folderID { openFolder(folderID, rename: true) }
@@ -545,27 +568,44 @@ final class LauncherController: NSObject, NSWindowDelegate {
         }
         switch event.keyCode {
         case 53: // esc
-            if searching { state.query = "" } else { hide() }
+            if searching { state.query = "" } else if !state.picked.isEmpty { state.picked = [] } else { hide() }
             return true
         case 36, 76: // return
             let list = results()
             if searching, list.indices.contains(state.selected) { launch(list[state.selected]) }
+            if !searching, let i = state.gridSelection, store.entries.indices.contains(i) { activate(store.entries[i]) }
             return true
         case 123: // left
-            if searching { moveSelection(-1) } else { go(to: state.page - 1) }
+            if searching { moveSelection(-1) } else { moveGrid(-1) }
             return true
         case 124: // right
-            if searching { moveSelection(1) } else { go(to: state.page + 1) }
+            if searching { moveSelection(1) } else { moveGrid(1) }
             return true
         case 125: // down
-            if searching { moveSelection(prefs.columns); return true }
-            return false
+            if searching { moveSelection(prefs.columns) } else { moveGrid(prefs.columns, withinPage: true) }
+            return true
         case 126: // up
-            if searching { moveSelection(-prefs.columns); return true }
-            return false
+            if searching { moveSelection(-prefs.columns) } else { moveGrid(-prefs.columns, withinPage: true) }
+            return true
         default:
             return false
         }
+    }
+
+    /// Arrows on the grid: the first press lights the first icon of the page; left and right
+    /// run on to the next page, up and down stay on this one, like Launchpad.
+    private func moveGrid(_ delta: Int, withinPage: Bool = false) {
+        let count = store.entries.count
+        guard count > 0 else { return }
+        let perPage = prefs.columns * prefs.rows
+        guard let current = state.gridSelection, current / perPage == state.page else {
+            state.gridSelection = min(state.page * perPage, count - 1)
+            return
+        }
+        let next = current + delta
+        guard next >= 0, next < count, !withinPage || next / perPage == current / perPage else { return }
+        if next / perPage != state.page { go(to: next / perPage) }
+        state.gridSelection = next
     }
 
     private func moveSelection(_ delta: Int) {

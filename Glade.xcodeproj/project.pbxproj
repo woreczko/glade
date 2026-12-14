@@ -22,16 +22,29 @@
 		B9581677E93E74FB6A25E454 /* LauncherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4659511064E30334958B6F27 /* LauncherView.swift */; };
 		C97E33864C24477FF9494CF5 /* WallpaperSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFA07B3C5530CF2AA0466E65 /* WallpaperSource.swift */; };
 		D2BD72DDA12AF2DAE514EF2B /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 1B02F455E0978594DD8CBF51 /* Sparkle */; };
+		D627E5D79C871A4647B80E74 /* LayoutStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00C1C48BB6ADB0F4F8B232C5 /* LayoutStoreTests.swift */; };
 		D92CF30AE01525FD14CD3920 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = AB97D4190D42803366E3886B /* Localizable.strings */; };
 		F9AB3685CBEA8D982EC9D1D3 /* CellRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B8BF70574C7F3F1F5AD362 /* CellRenderer.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		9DDBD4546F003108F125F67E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8E1429CAA3E179AD7B37CF98 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8A2293D6C8826151D98013F5;
+			remoteInfo = Glade;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		00C1C48BB6ADB0F4F8B232C5 /* LayoutStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutStoreTests.swift; sourceTree = "<group>"; };
 		05B0345ECB2EC2A4A2096377 /* AppCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCatalog.swift; sourceTree = "<group>"; };
 		0E4731D17171770EA3127545 /* LauncherController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherController.swift; sourceTree = "<group>"; };
 		1513DB4002C56272A7D8D0EF /* LaunchKeyTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchKeyTap.swift; sourceTree = "<group>"; };
 		1D39E5782A1B7F34EBFA9978 /* HotKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKey.swift; sourceTree = "<group>"; };
 		2555F19F622CCB6802DABDDC /* GladeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GladeApp.swift; sourceTree = "<group>"; };
+		2A066E19FC2CA7D70EF98814 /* GladeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GladeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3BF840A05C8523FDE0FE52B7 /* Reports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reports.swift; sourceTree = "<group>"; };
 		4659511064E30334958B6F27 /* LauncherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherView.swift; sourceTree = "<group>"; };
 		54571FED10F021272D6417B2 /* AppIconSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconSwitcher.swift; sourceTree = "<group>"; };
@@ -64,6 +77,7 @@
 			isa = PBXGroup;
 			children = (
 				5CC536DE03F410A881325CB6 /* Glade.app */,
+				2A066E19FC2CA7D70EF98814 /* GladeTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -72,6 +86,7 @@
 			isa = PBXGroup;
 			children = (
 				7647641E742C2461AF86D42C /* Glade */,
+				7990890A49A53FD5517BC194 /* Tests */,
 				2FE51A4CE6F5CFAC28E40206 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -100,6 +115,14 @@
 			path = Glade;
 			sourceTree = "<group>";
 		};
+		7990890A49A53FD5517BC194 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				00C1C48BB6ADB0F4F8B232C5 /* LayoutStoreTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -123,6 +146,24 @@
 			productReference = 5CC536DE03F410A881325CB6 /* Glade.app */;
 			productType = "com.apple.product-type.application";
 		};
+		E10536216D299ED449B781BF /* GladeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BB503A71BE0BF69D914EE592 /* Build configuration list for PBXNativeTarget "GladeTests" */;
+			buildPhases = (
+				16FED4A39E9B1DBE455669BA /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				631BABCDA101381B4F2A8968 /* PBXTargetDependency */,
+			);
+			name = GladeTests;
+			packageProductDependencies = (
+			);
+			productName = GladeTests;
+			productReference = 2A066E19FC2CA7D70EF98814 /* GladeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -135,6 +176,9 @@
 					8A2293D6C8826151D98013F5 = {
 						DevelopmentTeam = 4DC4AWC7LX;
 						ProvisioningStyle = Manual;
+					};
+					E10536216D299ED449B781BF = {
+						DevelopmentTeam = 4DC4AWC7LX;
 					};
 				};
 			};
@@ -157,6 +201,7 @@
 			projectRoot = "";
 			targets = (
 				8A2293D6C8826151D98013F5 /* Glade */,
+				E10536216D299ED449B781BF /* GladeTests */,
 			);
 		};
 /* End PBXProject section */
@@ -174,6 +219,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		16FED4A39E9B1DBE455669BA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D627E5D79C871A4647B80E74 /* LayoutStoreTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		66F2896E83A602231B6D367F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -196,6 +249,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		631BABCDA101381B4F2A8968 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8A2293D6C8826151D98013F5 /* Glade */;
+			targetProxy = 9DDBD4546F003108F125F67E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		AB97D4190D42803366E3886B /* Localizable.strings */ = {
@@ -264,7 +325,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 40;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 4DC4AWC7LX;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -331,7 +392,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 40;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 4DC4AWC7LX;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -357,6 +418,23 @@
 			};
 			name = Release;
 		};
+		688943B11087305019EFB3A3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = pl.glade.GladeTests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Glade.app/Contents/MacOS/Glade";
+			};
+			name = Debug;
+		};
 		7814F433D0EEA66EACF4D0C7 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -376,6 +454,23 @@
 			};
 			name = Debug;
 		};
+		9841BB59DC69C546804CCEA6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = pl.glade.GladeTests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Glade.app/Contents/MacOS/Glade";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -393,6 +488,15 @@
 			buildConfigurations = (
 				3F8031C1257DA59BDF2467FF /* Debug */,
 				58385B0D0CFFA6D7E638E42C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BB503A71BE0BF69D914EE592 /* Build configuration list for PBXNativeTarget "GladeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				688943B11087305019EFB3A3 /* Debug */,
+				9841BB59DC69C546804CCEA6 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

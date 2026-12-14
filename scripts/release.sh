@@ -10,6 +10,9 @@ NOTES=${2:-"Glade $VERSION"}
 REPO=woreczko/glade
 BIN=build/dd/SourcePackages/artifacts/sparkle/Sparkle/bin
 
+# Nothing goes out if the layout or search tests fail.
+./scripts/test.sh
+
 # Version: marketing = given, build number = commit count (always grows).
 BUILD=$(git rev-list --count HEAD)
 sed -i '' -E "s/MARKETING_VERSION: \"[^\"]*\"/MARKETING_VERSION: \"$VERSION\"/; s/CURRENT_PROJECT_VERSION: \"[^\"]*\"/CURRENT_PROJECT_VERSION: \"$BUILD\"/" project.yml

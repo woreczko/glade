@@ -107,7 +107,9 @@ struct LauncherView: View {
                         PagerStrip(entries: store.entries, metrics: m, draggingID: state.draggingID,
                                    mergeTargetID: state.mergeTargetID, optionHeld: state.optionHeld,
                                    renderTick: state.renderTick,
-                                   pageCount: controller.pageCount, page: state.page, controller: controller)
+                                   pageCount: controller.pageCount, page: state.page, newApps: store.newApps,
+                                   selectedIndex: state.gridSelection, picked: state.picked,
+                                   dragGroup: controller.dragGroup, controller: controller)
                             .equatable()
                             .offset(x: -CGFloat(state.page) * m.size.width + state.scrollOffset)
                             .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
@@ -140,6 +142,18 @@ struct LauncherView: View {
 
                 if let id = state.draggingID, let entry = store.entries.first(where: { $0.id == id }) {
                     Image(cell: CellRenderer.shared.dragImage(for: entry, style: m.cellStyle))
+                        .overlay(alignment: .topTrailing) {
+                            // How many icons are travelling together.
+                            let count = controller.dragGroup.count
+                            if count > 1 {
+                                Text("\(count)")
+                                    .font(.system(size: 13, weight: .bold)).monospacedDigit()
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24)
+                                    .background(Capsule().fill(Color.red))
+                                    .offset(x: 4, y: -4)
+                            }
+                        }
                         .scaleEffect(1.12)
                         .position(state.dragPoint)
                         .allowsHitTesting(false)
@@ -206,6 +220,7 @@ struct LauncherView: View {
                 .focused($searchFocused)
                 .onChange(of: state.query) {
                     state.selected = 0
+                    state.gridSelection = nil
                     if !state.query.isEmpty { controller.closeFolder() }
                 }
             optionsMenu
@@ -286,11 +301,18 @@ struct PagerStrip: View, Equatable {
     let pageCount: Int
     /// Only this page and its neighbours get views; the rest would only hold memory.
     let page: Int
+    /// Apps with the blue "new" dot; part of equality so the dot goes away after the first launch.
+    let newApps: Set<String>
+    /// The entry lit by the arrow keys.
+    let selectedIndex: Int?
+    /// ⌘-clicked icons, and the ones riding along with the current drag.
+    let picked: Set<String>
+    let dragGroup: [String]
     let controller: LauncherController
 
     static func == (a: PagerStrip, b: PagerStrip) -> Bool {
         a.entries == b.entries && a.metrics == b.metrics && a.draggingID == b.draggingID
-            && a.mergeTargetID == b.mergeTargetID && a.optionHeld == b.optionHeld && a.renderTick == b.renderTick && a.pageCount == b.pageCount && a.page == b.page
+            && a.mergeTargetID == b.mergeTargetID && a.optionHeld == b.optionHeld && a.renderTick == b.renderTick && a.pageCount == b.pageCount && a.page == b.page && a.newApps == b.newApps && a.selectedIndex == b.selectedIndex && a.picked == b.picked && a.dragGroup == b.dragGroup
     }
 
     var body: some View {
@@ -304,9 +326,9 @@ struct PagerStrip: View, Equatable {
             let near = entries.enumerated().filter { abs($0.offset / metrics.perPage - page) <= 1 }
             ForEach(near, id: \.element.id) { index, entry in
                 EntryCell(entry: entry, style: style, metrics: metrics, controller: controller,
-                          folders: folders, hiddenForDrag: draggingID == entry.id,
+                          folders: folders, hiddenForDrag: dragGroup.contains(entry.id),
                           isMergeTarget: mergeTargetID == entry.id, showDelete: optionHeld,
-                          renderTick: renderTick)
+                          isSelected: index == selectedIndex || picked.contains(entry.id), renderTick: renderTick)
                     .position(metrics.center(index))
             }
         }
@@ -338,21 +360,11 @@ struct ResultsGrid: View, Equatable {
                     .position(x: metrics.size.width / 2, y: metrics.size.height / 2)
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                Image(cell: CellRenderer.shared.image(for: item, style: style))
+                Image(cell: CellRenderer.shared.image(for: item, style: style, isNew: controller.store.newApps.contains(item.id)))
                     .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                     .frame(width: style.size.width, height: style.size.height)
                     .background {
-                        if index == selected {
-                            // A darker rounded frame just around the icon, like the old Launchpad.
-                            // A dark frame of even width around the app art (about 80% of the icon square),
-                            // its corners following the icon's own rounded corners.
-                            let art = style.iconPt * 0.806
-                            let margin = (art * 0.105).rounded()
-                            RoundedRectangle(cornerRadius: art * 0.225 + margin, style: .continuous)
-                                .fill(Color(red: 0.02, green: 0.09, blue: 0.27).opacity(0.62))
-                                .frame(width: art + margin * 2, height: art + margin * 2)
-                                .offset(y: style.iconRect.midY.distance(to: style.size.height / 2))
-                        }
+                        if index == selected { SelectionFrame(style: style) }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { controller.launch(item) }
@@ -364,6 +376,20 @@ struct ResultsGrid: View, Equatable {
 }
 
 /// One spot on the main grid: an app or a folder, as a single pre-rendered bitmap.
+/// A darker rounded frame just around the icon, like the old Launchpad: even width around the app art
+/// (about 80% of the icon square), its corners following the icon's own (nested-corner rule).
+struct SelectionFrame: View {
+    let style: CellStyle
+    var body: some View {
+        let art = style.iconPt * 0.806
+        let margin = (art * 0.105).rounded()
+        RoundedRectangle(cornerRadius: art * 0.225 + margin, style: .continuous)
+            .fill(Color(red: 0.02, green: 0.09, blue: 0.27).opacity(0.62))
+            .frame(width: art + margin * 2, height: art + margin * 2)
+            .offset(y: style.iconRect.midY.distance(to: style.size.height / 2))
+    }
+}
+
 struct EntryCell: View {
     let entry: GridEntry
     let style: CellStyle
@@ -373,6 +399,7 @@ struct EntryCell: View {
     let hiddenForDrag: Bool
     let isMergeTarget: Bool
     let showDelete: Bool
+    let isSelected: Bool
     /// Changes when sharper bitmaps are ready, so the cell asks for its image again.
     let renderTick: Int
 
@@ -410,17 +437,20 @@ struct EntryCell: View {
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
+            .background { if isSelected { SelectionFrame(style: style) } }
             .scaleEffect(isMergeTarget ? 0.92 : 1)
             .contentShape(Rectangle())
             .opacity(hiddenForDrag ? 0.001 : 1)
-            .onTapGesture { controller.activate(entry) }
+            .onTapGesture {
+                if NSEvent.modifierFlags.contains(.command) { controller.togglePicked(entry) } else { controller.activate(entry) }
+            }
             .gesture(drag)
             .contextMenu { menu }
     }
 
     private var image: some View {
         let ns: NSImage = switch entry {
-        case .app(let a): CellRenderer.shared.image(for: a, style: style)
+        case .app(let a): CellRenderer.shared.image(for: a, style: style, isNew: controller.store.newApps.contains(a.id))
         case .folder(let f): CellRenderer.shared.image(for: f, style: style)
         }
         // A bitmap from the previous size is shown scaled until the sharp one arrives.
@@ -494,7 +524,7 @@ struct FolderOverlay: View {
                     .onSubmit { titleFocused = false }
 
                 ForEach(Array(folder.apps.enumerated()), id: \.element.id) { i, app in
-                    Image(cell: CellRenderer.shared.image(for: app, style: style))
+                    Image(cell: CellRenderer.shared.image(for: app, style: style, isNew: controller.store.newApps.contains(app.id)))
                         .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                         .frame(width: style.size.width, height: style.size.height)
                         .contentShape(Rectangle())

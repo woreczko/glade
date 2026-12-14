@@ -21,6 +21,8 @@ targets:
     type: application
     platform: macOS
     sources: [Glade]
+    scheme:
+      testTargets: [GladeTests]
     dependencies:
       - package: Sparkle
     info:
@@ -38,7 +40,7 @@ targets:
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400
         LSApplicationCategoryType: public.app-category.utilities
-        NSHumanReadableCopyright: "Glade — tylko dla nas."
+        NSHumanReadableCopyright: "© 2026 Theory Field"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: pl.glade.Glade
@@ -51,3 +53,15 @@ targets:
       configs:
         Release:
           OTHER_CODE_SIGN_FLAGS: "--timestamp"
+  GladeTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies:
+      - target: Glade
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pl.glade.GladeTests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Glade.app/Contents/MacOS/Glade
+        BUNDLE_LOADER: $(TEST_HOST)
+        GENERATE_INFOPLIST_FILE: YES

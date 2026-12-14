@@ -43,8 +43,8 @@ nonisolated final class CellRenderer: @unchecked Sendable {
     /// Posted on the main thread when sharper bitmaps for a new size are ready.
     static let didRender = Notification.Name("GladeCellsRendered")
 
-    func image(for item: AppItem, style: CellStyle) -> NSImage {
-        cached(key: item.id, style: style) { self.render(name: item.name, style: style) { rect in
+    func image(for item: AppItem, style: CellStyle, isNew: Bool = false) -> NSImage {
+        cached(key: isNew ? "new|" + item.id : item.id, style: style) { self.render(name: item.name, style: style, isNew: isNew) { rect in
             Self.drawIcon(item, in: rect)
         } }
     }
@@ -82,10 +82,10 @@ nonisolated final class CellRenderer: @unchecked Sendable {
         var keep = Set<String>()
         for entry in entries {
             switch entry {
-            case .app(let a): keep.insert(a.id)
+            case .app(let a): keep.formUnion([a.id, "new|" + a.id])
             case .folder(let f):
                 keep.insert(folderKey(f))
-                f.apps.forEach { keep.insert($0.id) }
+                f.apps.forEach { keep.formUnion([$0.id, "new|" + $0.id]) }
             }
         }
         lock.lock()
@@ -174,7 +174,7 @@ nonisolated final class CellRenderer: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func render(name: String, style s: CellStyle, drawIcon: (NSRect) -> Void) -> NSImage {
+    private func render(name: String, style s: CellStyle, isNew: Bool = false, drawIcon: (NSRect) -> Void) -> NSImage {
         let size = s.size
         let pw = Int((size.width * s.scale).rounded(.up))
         let ph = Int((size.height * s.scale).rounded(.up))
@@ -218,9 +218,17 @@ nonisolated final class CellRenderer: @unchecked Sendable {
                 .kern: 0.1,
             ]
             let labelRect = NSRect(x: 3, y: 3, width: size.width - 6, height: s.labelHeight)
-            (name as NSString).draw(with: labelRect,
-                                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                    attributes: attributes)
+            let label = NSMutableAttributedString()
+            if isNew {
+                // Launchpad's mark for a newly installed app: a small blue dot before the name.
+                var dot = attributes
+                dot[.foregroundColor] = NSColor(srgbRed: 0.25, green: 0.6, blue: 1, alpha: 1)
+                dot[.font] = NSFont.systemFont(ofSize: s.fontPt * 0.75, weight: .bold)
+                dot[.baselineOffset] = s.fontPt * 0.08
+                label.append(NSAttributedString(string: "●\u{2009}", attributes: dot))
+            }
+            label.append(NSAttributedString(string: name, attributes: attributes))
+            label.draw(with: labelRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
         }
 
         NSGraphicsContext.restoreGraphicsState()

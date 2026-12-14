@@ -200,3 +200,5 @@
 "Zgłaszanie błędów i sugestii z menu na pasku" = "Report bugs and send suggestions from the menu bar";
 "Dużo mniej pamięci w tle" = "Much less memory in the background";
 "Zaokrąglenia ikon i folderów jak w macOS" = "Icon and folder corners shaped like macOS";
+"Pokazuj w Docku" = "Show in Dock";
+"Kliknięcie ikony w Docku otwiera siatkę, jak w starym Launchpadzie." = "Clicking the Dock icon opens the grid, like the old Launchpad.";

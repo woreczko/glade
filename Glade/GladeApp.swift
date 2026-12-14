@@ -19,11 +19,20 @@ enum Updates {
 enum GladeMain {
     static let delegate = AppDelegate()
 
+    /// Running under the unit tests: start nothing, show nothing, save nothing.
+    static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     static func main() {
-        migrateFromPolana()
         let app = NSApplication.shared
+        if isTesting {
+            app.setActivationPolicy(.prohibited)
+            app.run()
+            return
+        }
+        migrateFromPolana()
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)
+        // In the Dock like the old Launchpad, or only in the menu bar.
+        app.setActivationPolicy(Prefs.shared.showInDock ? .regular : .accessory)
         app.run()
     }
 }
@@ -120,6 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sink { [weak self] on in self?.statusItem?.isVisible = on }
             .store(in: &cancellables)
         AppIconSwitcher.apply(prefs.appIcon)
+        prefs.$showInDock
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { on in NSApp.setActivationPolicy(on ? .regular : .accessory) }
+            .store(in: &cancellables)
         prefs.$appIcon
             .dropFirst()
             .receive(on: DispatchQueue.main)
@@ -168,6 +182,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         launcher.toggle()
         return false
+    }
+
+    /// Right click on Glade in the Dock.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle: L("Ustawienia…"), action: #selector(openSettings), keyEquivalent: "").target = self
+        return menu
     }
 
     // MARK: - Actions

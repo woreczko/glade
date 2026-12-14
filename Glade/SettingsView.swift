@@ -637,6 +637,9 @@ private struct InterfaceTab: View {
                 }
                 .padding(.vertical, 8)
             }
+            Row(title: "Pokazuj w Docku", note: "Kliknięcie ikony w Docku otwiera siatkę, jak w starym Launchpadzie.") {
+                Switch(isOn: $prefs.showInDock)
+            }
             Row(title: "Zakryj Dock", divider: false) { Switch(isOn: $prefs.hideDock) }
         }
         .padding(.bottom, 12)
@@ -901,10 +904,16 @@ private struct AdvancedTab: View {
         }
     }
 
+    /// The settings window floats above the launcher, so file dialogs must go higher still.
+    private static var aboveSettings: NSWindow.Level {
+        NSWindow.Level(rawValue: (NSApp.windows.first { $0 is SettingsPanel && $0.isVisible }?.level.rawValue ?? 0) + 1)
+    }
+
     private func exportLayout() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Glade-uklad.json"
         panel.allowedContentTypes = [.json]
+        panel.level = Self.aboveSettings
         guard panel.runModal() == .OK, let url = panel.url, let data = store.exportLayout() else { return }
         do {
             try data.write(to: url)
@@ -917,6 +926,7 @@ private struct AdvancedTab: View {
     private func importLayout() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
+        panel.level = Self.aboveSettings
         guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
         message = store.importLayout(data) ? L("Wczytano układ z %@", url.lastPathComponent) : L("To nie jest plik układu Glade.")
     }

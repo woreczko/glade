@@ -10,6 +10,9 @@ nonisolated struct AppItem: Identifiable, Hashable {
     let dateAdded: Date?
     let lastOpened: Date?
     let useCount: Int
+    /// Other names the app answers to in search: its English file name and bundle names
+    /// ("System Settings" for "Ustawienia systemowe").
+    var aliases: [String] = []
 
     var isSystem: Bool { id.hasPrefix("/System/") }
     var isUtility: Bool { id.contains("/Utilities/") }
@@ -17,6 +20,14 @@ nonisolated struct AppItem: Identifiable, Hashable {
 
 /// Finds every .app in the usual places, like the old Launchpad did.
 nonisolated enum AppCatalog {
+    static func aliases(name: String, url: URL, info: [String: Any]?) -> [String] {
+        let candidates = [url.deletingPathExtension().lastPathComponent,
+                          info?["CFBundleDisplayName"] as? String, info?["CFBundleName"] as? String]
+        var out: [String] = []
+        for case let c? in candidates where c != name && !out.contains(c) { out.append(c) }
+        return out
+    }
+
     static var roots: [String] {
         ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
     }
@@ -56,7 +67,8 @@ nonisolated enum AppCatalog {
                                      bundleID: info?["CFBundleIdentifier"] as? String,
                                      category: info?["LSApplicationCategoryType"] as? String,
                                      dateAdded: values?.addedToDirectoryDate ?? values?.creationDate,
-                                     lastOpened: lastUsed, useCount: uses))
+                                     lastOpened: lastUsed, useCount: uses,
+                                     aliases: Self.aliases(name: name, url: real, info: info)))
             } else if (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 walk(entry, depth: depth + 1, found: &found, seen: &seen)
             }
@@ -81,10 +93,37 @@ final class IconCache {
 }
 
 /// Search like Launchpad: prefix first, then word prefix, then anywhere.
-enum AppSearch {
+/// Search like Launchpad's, but forgiving: diacritics and case don't matter, English names count,
+/// initials work ("vsc" → Visual Studio Code) and one typo is fine ("safri" → Safari).
+nonisolated enum AppSearch {
     static func normalize(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .replacingOccurrences(of: "ł", with: "l")
+    }
+
+    static func words(_ n: String) -> [Substring] {
+        n.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." || $0 == "_" })
+    }
+
+    /// Lower is better; nil means no match.
+    static func score(_ q: String, name: String) -> Int? {
+        let n = normalize(name)
+        if n.hasPrefix(q) { return 0 }
+        let ws = words(n)
+        if ws.contains(where: { $0.hasPrefix(q) }) { return 1 }
+        if n.contains(q) { return 2 }
+        if q.count >= 2, ws.count >= 2, String(ws.compactMap(\.first)).hasPrefix(q) { return 3 }
+        // One slip (two in long words): a missing, extra, wrong or swapped letter.
+        if q.count >= 4 {
+            let allowed = q.count >= 8 ? 2 : 1
+            let close = ([Substring(n)] + ws).contains { w in
+                [q.count - 1, q.count, q.count + 1].contains { len in
+                    len > 0 && len <= w.count && distance(q, String(w.prefix(len))) <= allowed
+                }
+            }
+            if close { return 4 }
+        }
+        return nil
     }
 
     static func filter(_ items: [AppItem], query raw: String) -> [AppItem] {
@@ -92,23 +131,32 @@ enum AppSearch {
         guard !q.isEmpty else { return [] }
         var scored: [(Int, AppItem)] = []
         for item in items {
-            let n = normalize(item.name)
-            let score: Int?
-            if n.hasPrefix(q) {
-                score = 0
-            } else if n.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." })
-                        .contains(where: { $0.hasPrefix(q) }) {
-                score = 1
-            } else if n.contains(q) {
-                score = 2
-            } else {
-                score = nil
-            }
-            if let score { scored.append((score, item)) }
+            let best = ([item.name] + item.aliases).compactMap { score(q, name: $0) }.min()
+            if let best { scored.append((best, item)) }
         }
         return scored.sorted {
             $0.0 != $1.0 ? $0.0 < $1.0
                 : $0.1.name.localizedStandardCompare($1.1.name) == .orderedAscending
         }.map(\.1)
+    }
+
+    /// Edit distance counting a swap of two neighbouring letters as one edit.
+    static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        if a.isEmpty { return b.count }
+        if b.isEmpty { return a.count }
+        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { d[i][0] = i }
+        for j in 0...b.count { d[0][j] = j }
+        for i in 1...a.count {
+            for j in 1...b.count {
+                let cost = a[i - 1] == b[j - 1] ? 0 : 1
+                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+                    d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+                }
+            }
+        }
+        return d[a.count][b.count]
     }
 }
