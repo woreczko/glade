@@ -2,14 +2,14 @@ import AppKit
 
 /// Which picture Glade shows as its own icon (Finder, its own grid, About).
 enum AppIconChoice: String, CaseIterable, Identifiable {
-    case glade, macos, rocket
+    case glade, gladeDark, macos
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .glade: "Glade"
+        case .gladeDark: L("Glade ciemna")
         case .macos: "macOS"
-        case .rocket: L("Rakieta")
         }
     }
 
@@ -17,11 +17,11 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     var image: NSImage? {
         switch self {
         case .glade: AppIconSwitcher.bundled
+        case .gladeDark: NSImage(named: "GladeDarkIcon")
         case .macos:
             ["/System/Applications/Apps.app", "/System/Applications/Launchpad.app"]
                 .first { FileManager.default.fileExists(atPath: $0) }
                 .map { NSWorkspace.shared.icon(forFile: $0) }
-        case .rocket: NSImage(named: "RocketIcon")
         }
     }
 }

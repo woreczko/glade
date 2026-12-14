@@ -179,7 +179,6 @@
 "Wersja %@" = "Version %@";
 "Witaj w Glade…" = "Welcome to Glade…";
 "Ikona aplikacji" = "App Icon";
-"Rakieta" = "Rocket";
 "Zgłoś błąd…" = "Report a Bug…";
 "Wyślij sugestię…" = "Send a Suggestion…";
 "Zgłoś błąd" = "Report a Bug";
@@ -196,3 +195,4 @@
 "Dziękujemy za sugestię!" = "Thanks for the suggestion!";
 "Dziękujemy, zgłoszenie wysłane." = "Thanks, your report was sent.";
 "Nie udało się wysłać. Sprawdź internet i spróbuj znowu." = "Couldn't send. Check your connection and try again.";
+"Glade ciemna" = "Glade Dark";

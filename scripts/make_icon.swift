@@ -26,6 +26,8 @@ func draw(_ rep: NSBitmapImageRep, _ body: () -> Void) {
 }
 func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: a) }
 let tileRect = NSRect(x: 100, y: 100, width: 824, height: 824)
+/// `--dark`: the graphite variant of the same icon.
+let dark = CommandLine.arguments.contains("--dark")
 let tileShape = squircle(tileRect)
 
 /// White tile with a soft shadow.
@@ -33,9 +35,14 @@ func whiteTile() {
     let sh = NSShadow(); sh.shadowColor = .black.withAlphaComponent(0.22); sh.shadowBlurRadius = 26; sh.shadowOffset = NSSize(width: 0, height: -10)
     NSGraphicsContext.current!.saveGraphicsState(); sh.set(); NSColor.white.setFill(); tileShape.fill(); NSGraphicsContext.current!.restoreGraphicsState()
     NSGraphicsContext.current!.saveGraphicsState(); tileShape.addClip()
-    NSGradient(colors: [c(1, 1, 1), c(0.95, 0.96, 0.98)])!.draw(in: tileRect, angle: -90)
+    if dark {
+        NSGradient(colors: [c(0.22, 0.23, 0.26), c(0.1, 0.105, 0.12)])!.draw(in: tileRect, angle: -90)
+    } else {
+        NSGradient(colors: [c(1, 1, 1), c(0.95, 0.96, 0.98)])!.draw(in: tileRect, angle: -90)
+    }
 
     NSGraphicsContext.current!.restoreGraphicsState()
+    if dark { c(1, 1, 1, 0.14).setStroke(); let rim = squircle(tileRect.insetBy(dx: 2, dy: 2)); rim.lineWidth = 4; rim.stroke() }
 }
 
 /// Glass: blurred copy of `back` seen through `front`, pale tint, light rim.
@@ -46,14 +53,14 @@ func glass(back: NSBitmapImageRep, front: NSBezierPath, tint: NSColor, blur: CGF
     NSGraphicsContext.current!.saveGraphicsState()
     front.addClip()
     // Hide the sharp shape under the pane: only its blurred copy should show through.
-    c(0.97, 0.975, 0.985).setFill(); front.fill()
+    (dark ? c(0.15, 0.16, 0.19) : c(0.97, 0.975, 0.985)).setFill(); front.fill()
     tint.setFill(); front.fill()
     NSGraphicsContext.current!.cgContext.setAlpha(0.85)
     NSGraphicsContext.current!.cgContext.draw(cg, in: CGRect(x: 0, y: 0, width: S, height: S))
     NSGraphicsContext.current!.cgContext.setAlpha(1)
-    NSGradient(colors: [c(1, 1, 1, 0.45), c(1, 1, 1, 0)])!.draw(in: front, angle: -90)
+    NSGradient(colors: [c(1, 1, 1, dark ? 0.22 : 0.45), c(1, 1, 1, 0)])!.draw(in: front, angle: -90)
     NSGraphicsContext.current!.restoreGraphicsState()
-    c(1, 1, 1, 0.7).setStroke(); front.lineWidth = 4; front.stroke()
+    c(1, 1, 1, dark ? 0.4 : 0.7).setStroke(); front.lineWidth = 4; front.stroke()
 }
 
 func save(_ rep: NSBitmapImageRep, _ name: String) {
@@ -82,9 +89,9 @@ do {
         let front = squircle(NSRect(x: 192, y: 192, width: 475, height: 475))
         NSGraphicsContext.current!.saveGraphicsState()
         paneShadow.set()
-        c(1, 1, 1).setFill(); front.fill()
+        (dark ? c(0.15, 0.16, 0.19) : c(1, 1, 1)).setFill(); front.fill()
         NSGraphicsContext.current!.restoreGraphicsState()
-        glass(back: back, front: front, tint: c(0.55, 0.68, 1, 0.42))
+        glass(back: back, front: front, tint: dark ? c(0.3, 0.45, 1, 0.35) : c(0.55, 0.68, 1, 0.42))
         // A 2×2 of rounded app tiles on the glass.
         let t: CGFloat = 137, gap: CGFloat = 45
         let start = NSPoint(x: 192 + (475 - (t * 2 + gap)) / 2, y: 192 + (475 - (t * 2 + gap)) / 2)
