@@ -1,84 +1,327 @@
 import SwiftUI
 import ServiceManagement
+import UniformTypeIdentifiers
+import Carbon.HIToolbox
+
+// Settings laid out like LaunchOS: a 400 pt panel over the launcher, a row of icon tabs,
+// grouped rows with the value or control on the right, and a height that follows the tab.
+
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case general, interface, apps, advanced, about
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: "Ogólne"
+        case .interface: "Wygląd"
+        case .apps: "Aplikacje"
+        case .advanced: "Więcej"
+        case .about: "O Polanie"
+        }
+    }
+    /// Window height for this tab, as in the reference.
+    var height: CGFloat {
+        switch self {
+        case .general, .interface, .advanced: 630
+        case .apps: 482
+        case .about: 600
+        }
+    }
+}
 
 struct SettingsView: View {
     @ObservedObject var prefs: Prefs
     @ObservedObject var store: LayoutStore
-    @State private var loginEnabled = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
-    @State private var confirmReset = false
-    @State private var axTrusted = LaunchKeyTap.isTrusted
-    private let axTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    let controller: LauncherController
+    var onClose: () -> Void = {}
+    var onResize: (CGFloat) -> Void = { _ in }
+    @State private var tab: SettingsTab = .general
+    @State private var closeHover = false
 
     var body: some View {
-        Form {
-            Section("Siatka") {
-                Stepper("Kolumny: \(prefs.columns)", value: $prefs.columns, in: 4...12)
-                Stepper("Wiersze: \(prefs.rows)", value: $prefs.rows, in: 3...8)
-                LabeledContent("Rozmiar ikon") {
-                    Slider(value: $prefs.iconScale, in: 0.6...1.3)
-                        .frame(width: 200)
+        VStack(spacing: 0) {
+            HStack {
+                Button(action: onClose) {
+                    Circle()
+                        .fill(Color(red: 1, green: 0.37, blue: 0.34))
+                        .frame(width: 12, height: 12)
+                        .overlay(Image(systemName: "xmark").font(.system(size: 6.5, weight: .heavy))
+                            .foregroundStyle(.black.opacity(closeHover ? 0.55 : 0)))
                 }
-                Toggle("Pokazuj nazwy aplikacji", isOn: $prefs.showNames)
+                .buttonStyle(.plain)
+                .onHover { closeHover = $0 }
+                .keyboardShortcut("w", modifiers: .command)
+                Spacer()
             }
+            .padding(.leading, 13)
+            .padding(.top, 12)
 
-            Section("Wygląd") {
-                Picker("Tło", selection: $prefs.background) {
-                    ForEach(BackgroundStyle.allCases) { Text($0.title).tag($0) }
+            HStack(spacing: 0) {
+                ForEach(SettingsTab.allCases) { t in
+                    Button {
+                        tab = t
+                        onResize(t.height)
+                    } label: {
+                        VStack(spacing: 5) {
+                            TabIcon(tab: t).frame(width: 20, height: 20)
+                            Text(t.title).font(.system(size: 11.5))
+                        }
+                        .frame(width: 72, height: 54)
+                        .foregroundStyle(tab == t ? Color.accentColor : Color.secondary)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(tab == t ? Color.primary.opacity(0.06) : .clear))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
+            .padding(.top, 2)
+            .padding(.bottom, 7)
 
-            Section("Otwieranie") {
-                Picker("Skrót klawiszowy", selection: $prefs.hotKeyPreset) {
-                    ForEach(HotKeyPreset.all.indices, id: \.self) { i in
-                        Text(HotKeyPreset.all[i].title).tag(i)
+            Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    switch tab {
+                    case .general: GeneralTab(prefs: prefs)
+                    case .interface: InterfaceTab(prefs: prefs, controller: controller)
+                    case .apps: AppsTab(prefs: prefs, store: store)
+                    case .advanced: AdvancedTab(prefs: prefs, store: store, controller: controller)
+                    case .about: AboutTab()
                     }
                 }
-                Toggle("Klawisz F4 bez fn (ikona Spotlight lub Launchpad)", isOn: $prefs.systemKey)
-                if prefs.systemKey && !axTrusted {
-                    Text("Zezwól Polanie w Ustawieniach systemowych → Prywatność i ochrona → Dostępność. Klawisz zacznie działać od razu po włączeniu.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                Toggle("Uruchamiaj przy logowaniu", isOn: $loginEnabled)
-                    .onChange(of: loginEnabled) { _, on in setLogin(on) }
-                if let loginError {
-                    Text(loginError).font(.caption).foregroundStyle(.red)
-                }
-                Text("Skrót F4 z listy działa z klawiszem fn. Polanę możesz też przypiąć do Docka: kliknięcie otwiera i zamyka siatkę.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.top, 14)
+                .padding(.bottom, 16)
             }
+            .scrollIndicators(.never)
 
-            Section("Ukryte aplikacje") {
-                if store.hiddenItems.isEmpty {
-                    Text("Brak. Kliknij ikonę prawym przyciskiem → Ukryj w Polanie.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(store.hiddenItems) { item in
-                    HStack {
-                        Image(nsImage: IconCache.shared.icon(for: item))
-                            .resizable()
-                            .frame(width: 22, height: 22)
-                        Text(item.name)
-                        Spacer()
-                        Button("Pokaż") { store.unhide(item.id) }
+            switch tab {
+            case .general: GeneralFooter(store: store, controller: controller)
+            case .about: AboutFooter(store: store, controller: controller)
+            default: EmptyView()
+            }
+        }
+        .frame(width: 400)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+    }
+}
+
+// MARK: - Tab icons
+
+/// Line icons drawn to match the reference where SF Symbols has nothing alike.
+private struct TabIcon: View {
+    let tab: SettingsTab
+    var body: some View {
+        switch tab {
+        case .general: Image(systemName: "gearshape").font(.system(size: 17))
+        case .about: Image(systemName: "info.circle").font(.system(size: 17))
+        case .interface: Quatrefoil().stroke(style: StrokeStyle(lineWidth: 1.5, lineJoin: .round)).padding(0.5)
+        case .apps: AppTile().stroke(style: StrokeStyle(lineWidth: 1.6)).padding(1.5)
+        case .advanced: TwoSliders().stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round)).padding(2)
+        }
+    }
+}
+
+/// A flower: the outline of four round petals, with a small ring in the middle.
+private struct Quatrefoil: Shape {
+    func path(in r: CGRect) -> Path {
+        let c = CGPoint(x: r.midX, y: r.midY)
+        let s = min(r.width, r.height)
+        let rad = s * 0.25, off = s * 0.24
+        // Only the outer outline of the four petals, like the reference icon.
+        var merged: CGPath?
+        for (dx, dy) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)] {
+            let petal = CGPath(ellipseIn: CGRect(x: c.x + dx * off - rad, y: c.y + dy * off - rad,
+                                                 width: rad * 2, height: rad * 2), transform: nil)
+            merged = merged.map { $0.union(petal) } ?? petal
+        }
+        var outline = Path(merged!)
+        let inner = s * 0.11
+        outline.addEllipse(in: CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2))
+        return outline
+    }
+}
+
+/// A rounded square with a small tile in its top left corner.
+private struct AppTile: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = min(r.width, r.height)
+        let box = CGRect(x: r.midX - s / 2, y: r.midY - s / 2, width: s, height: s)
+        var p = Path(roundedRect: box, cornerRadius: s * 0.24, style: .continuous)
+        p.addRoundedRect(in: CGRect(x: box.minX + s * 0.2, y: box.minY + s * 0.2, width: s * 0.34, height: s * 0.34),
+                         cornerSize: CGSize(width: s * 0.08, height: s * 0.08))
+        return p
+    }
+}
+
+/// Two slider lines with their knobs at opposite ends.
+private struct TwoSliders: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let k = r.height * 0.17
+        let y1 = r.minY + r.height * 0.3, y2 = r.minY + r.height * 0.72
+        p.addEllipse(in: CGRect(x: r.minX, y: y1 - k, width: k * 2, height: k * 2))
+        p.move(to: CGPoint(x: r.minX + k * 2 + 2.5, y: y1)); p.addLine(to: CGPoint(x: r.maxX, y: y1))
+        p.addEllipse(in: CGRect(x: r.maxX - k * 2, y: y2 - k, width: k * 2, height: k * 2))
+        p.move(to: CGPoint(x: r.minX, y: y2)); p.addLine(to: CGPoint(x: r.maxX - k * 2 - 2.5, y: y2))
+        return p
+    }
+}
+
+// MARK: - Building blocks
+
+private struct Section_<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title).font(.system(size: 13, weight: .semibold)).padding(.leading, 12).padding(.top, 2)
+            content
+        }
+        .padding(.bottom, 22)
+    }
+}
+
+/// One rounded box of rows.
+private struct Card<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
+            .padding(.bottom, 10)
+    }
+}
+
+private struct Row<Trailing: View>: View {
+    let title: String
+    var note: String? = nil
+    var divider = true
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: note == nil ? .center : .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 13))
+                    if let note {
+                        Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                Spacer(minLength: 8)
+                trailing
             }
+            .padding(.horizontal, 11)
+            .frame(minHeight: 40)
+            .padding(.vertical, note == nil ? 0 : 8)
+            if divider { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1).padding(.horizontal, 11) }
+        }
+    }
+}
 
-            Section {
-                Button("Przywróć domyślny układ ikon…", role: .destructive) { confirmReset = true }
+/// "Value ⌃⌄" on the right of a row, opening a menu of choices.
+private struct ValueMenu<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(T, String)]
+    var body: some View {
+        Menu {
+            ForEach(options, id: \.0) { value, title in
+                Button { selection = value } label: {
+                    if value == selection { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Text(options.first { $0.0 == selection }?.1 ?? "").font(.system(size: 13)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
+private struct Switch: View {
+    @Binding var isOn: Bool
+    var body: some View { Toggle("", isOn: $isOn).toggleStyle(.switch).controlSize(.small).labelsHidden() }
+}
+
+private struct SmallButton: View {
+    let title: String
+    var role: ButtonRole? = nil
+    let action: () -> Void
+    var body: some View {
+        Button(role: role, action: action) {
+            Text(title).font(.system(size: 13))
+                .foregroundStyle(role == .destructive ? Color.red : Color.primary)
+                .padding(.horizontal, 10).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.09)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - General
+
+private struct GeneralTab: View {
+    @ObservedObject var prefs: Prefs
+    @State private var loginEnabled = SMAppService.mainApp.status == .enabled
+    @State private var loginError: String?
+    @State private var axTrusted = LaunchKeyTap.isTrusted
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Section_(title: "Uruchamianie") {
+            Card {
+                Row(title: "Uruchamiaj przy logowaniu", note: loginError, divider: false) {
+                    Switch(isOn: $loginEnabled).onChange(of: loginEnabled) { _, on in setLogin(on) }
+                }
+            }
+            Card {
+                Row(title: "Skrót") { ShortcutRecorder(shortcut: $prefs.shortcut) }
+                Row(title: "Systemowy klawisz F4",
+                    note: prefs.systemKey && !axTrusted ? "Zezwól w Ustawieniach systemowych → Dostępność." : nil) {
+                    Switch(isOn: $prefs.systemKey)
+                }
+                Row(title: "Gorący róg") {
+                    ValueMenu(selection: $prefs.hotCorner, options: HotCorner.allCases.map { ($0, $0.title) })
+                }
+                Row(title: "Klawisz gorącego rogu", divider: false) {
+                    ValueMenu(selection: $prefs.hotCornerModifier,
+                              options: [(0, "Brak"), (1, "⌘ Command"), (2, "⌥ Option"), (3, "⌃ Control"), (4, "⇧ Shift")])
+                        .disabled(prefs.hotCorner == .off)
+                        .opacity(prefs.hotCorner == .off ? 0.5 : 1)
+                }
             }
         }
-        .formStyle(.grouped)
-        .onReceive(axTimer) { _ in axTrusted = LaunchKeyTap.isTrusted }
-        .frame(width: 480, height: 620)
-        .confirmationDialog("Przywrócić domyślny układ ikon?", isPresented: $confirmReset) {
-            Button("Przywróć", role: .destructive) { store.resetLayout() }
-        } message: {
-            Text("Twoja kolejność ikon, foldery i lista ukrytych aplikacji zostaną wyczyszczone. Narzędzia trafią do folderu „Inne”.")
+        Section_(title: "Wygląd") {
+            Card {
+                Row(title: "Pokaż ikonę w pasku menu", divider: false) { Switch(isOn: $prefs.showMenuBarIcon) }
+            }
+            Card {
+                HStack(alignment: .top) {
+                    Text("Motyw").font(.system(size: 13)).padding(.top, 12)
+                    Spacer()
+                    HStack(spacing: 10) {
+                        ForEach(AppearanceMode.allCases) { mode in
+                            ThemeThumb(mode: mode, selected: prefs.appearance == mode)
+                                .onTapGesture { prefs.appearance = mode }
+                        }
+                    }
+                    .fixedSize()
+                    .padding(.vertical, 12)
+                }
+                .padding(.horizontal, 11)
+            }
         }
+        .onReceive(timer) { _ in axTrusted = LaunchKeyTap.isTrusted }
     }
 
     private func setLogin(_ on: Bool) {
@@ -89,5 +332,559 @@ struct SettingsView: View {
             loginError = "Nie udało się: \(error.localizedDescription)"
         }
         loginEnabled = SMAppService.mainApp.status == .enabled
+    }
+}
+
+/// Theme choice drawn like the display mode previews: a tiny Polana window in light or dark,
+/// split diagonally for "System", with a blue frame around the chosen one.
+private struct ThemeThumb: View {
+    let mode: AppearanceMode
+    let selected: Bool
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.2, green: 0.25, blue: 0.7), Color(red: 0.12, green: 0.45, blue: 0.85)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                switch mode {
+                case .light: MiniWindow(dark: false)
+                case .dark: MiniWindow(dark: true)
+                case .system:
+                    ZStack {
+                        MiniWindow(dark: false)
+                        MiniWindow(dark: true).mask(Diagonal())
+                    }
+                }
+            }
+            .frame(width: 76, height: 52)
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2).padding(-3))
+            Text(mode.title).font(.system(size: 12)).foregroundStyle(selected ? .primary : .secondary)
+                .lineLimit(1).fixedSize()
+        }
+        .frame(width: 76)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A small settings window: red dot, a tab bar, two rows with switches.
+private struct MiniWindow: View {
+    let dark: Bool
+    var body: some View {
+        let bg = dark ? Color(white: 0.14) : Color(white: 0.97)
+        let card = dark ? Color(white: 0.22) : Color(white: 0.88)
+        let line = dark ? Color(white: 0.55) : Color(white: 0.6)
+        VStack(alignment: .leading, spacing: 2.5) {
+            HStack(spacing: 3) {
+                Circle().fill(Color(red: 1, green: 0.37, blue: 0.34)).frame(width: 4, height: 4)
+                Spacer()
+            }
+            HStack(spacing: 5) {
+                ForEach(0..<4, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1).fill(i == 0 ? Color.accentColor : line).frame(width: 5, height: 4)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            ForEach(0..<2, id: \.self) { i in
+                HStack(spacing: 0) {
+                    RoundedRectangle(cornerRadius: 1).fill(line).frame(width: 18, height: 2.5)
+                    Spacer()
+                    Capsule().fill(i == 0 ? Color.accentColor : line.opacity(0.6)).frame(width: 9, height: 5)
+                }
+                .padding(.horizontal, 4)
+                .frame(height: 9)
+                .background(RoundedRectangle(cornerRadius: 2).fill(card))
+            }
+        }
+        .padding(4)
+        .frame(width: 58, height: 42, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(bg))
+    }
+}
+
+/// The lower right half of a rectangle.
+private struct Diagonal: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct GeneralFooter: View {
+    @ObservedObject var store: LayoutStore
+    let controller: LauncherController
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
+            HStack {
+                Circle().fill(Color.green).frame(width: 7, height: 7)
+                Text("\(store.allVisibleApps.count) aplikacji").font(.system(size: 13)).foregroundStyle(.secondary)
+                Spacer()
+                SmallButton(title: "Odśwież") { store.refreshInBackground {} }
+            }
+            .padding(.horizontal, 22).frame(height: 46)
+            Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
+            HStack(spacing: 8) {
+                Button { controller.restart() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.clockwise.circle").font(.system(size: 13))
+                        Text("Uruchom ponownie").font(.system(size: 13))
+                    }
+                    .padding(.horizontal, 8).frame(height: 24)
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.3)))
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                SmallButton(title: "Zakończ") { NSApp.terminate(nil) }
+            }
+            .padding(.horizontal, 22).frame(height: 50)
+        }
+    }
+}
+
+/// Click, then press the keys you want. Esc cancels.
+private struct ShortcutRecorder: View {
+    @Binding var shortcut: Shortcut?
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if shortcut != nil && !recording {
+                Button { shortcut = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Usuń skrót")
+            }
+            SmallButton(title: recording ? "Naciśnij klawisze…" : (shortcut?.display ?? "Nagraj skrót")) {
+                recording ? stop() : start()
+            }
+        }
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == UInt16(kVK_Escape) { stop(); return nil }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let isFunctionKey = Self.fKeys.contains(Int(event.keyCode))
+            // A plain letter would fire while typing; require a modifier unless it is F1–F12.
+            if flags.intersection([.command, .option, .control]).isEmpty && !isFunctionKey { NSSound.beep(); return nil }
+            var carbon: UInt32 = 0
+            var text = ""
+            if flags.contains(.control) { carbon |= UInt32(controlKey); text += "⌃" }
+            if flags.contains(.option) { carbon |= UInt32(optionKey); text += "⌥" }
+            if flags.contains(.shift) { carbon |= UInt32(shiftKey); text += "⇧" }
+            if flags.contains(.command) { carbon |= UInt32(cmdKey); text += "⌘" }
+            text += Self.keyName(event)
+            shortcut = Shortcut(keyCode: UInt32(event.keyCode), modifiers: carbon, display: text)
+            stop()
+            return nil
+        }
+    }
+
+    private func stop() {
+        recording = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    private static let fKeys: Set<Int> = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6,
+                                          kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12]
+    private static let names: [Int: String] = [
+        kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
+        kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
+        kVK_Space: "Spacja", kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫",
+        kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
+    ]
+
+    private static func keyName(_ event: NSEvent) -> String {
+        if let name = names[Int(event.keyCode)] { return name }
+        return (event.charactersIgnoringModifiers ?? "?").uppercased()
+    }
+}
+
+// MARK: - Interface
+
+private struct InterfaceTab: View {
+    @ObservedObject var prefs: Prefs
+    let controller: LauncherController
+    var body: some View {
+        Card {
+            Row(title: "Tryb wyświetlania") {
+                HStack(spacing: 12) {
+                    ForEach(DisplayMode.allCases) { mode in
+                        ModeThumb(mode: mode, selected: prefs.displayMode == mode)
+                            .onTapGesture { prefs.displayMode = mode }
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+            Row(title: "Zakryj Dock", divider: false) { Switch(isOn: $prefs.hideDock) }
+        }
+        .padding(.bottom, 12)
+        Section_(title: "Układ") {
+            Card {
+                Row(title: "Sortuj według", divider: false) {
+                    ValueMenu(selection: Binding(get: { prefs.sortMode }, set: { controller.setSort($0) }),
+                              options: SortMode.allCases.map { ($0, $0.title) })
+                }
+            }
+            Card {
+                Row(title: "Rozmiar ikon") {
+                    Slider(value: $prefs.iconScale, in: 0.6...1.3).frame(width: 140).controlSize(.small)
+                }
+                Row(title: "Siatka ikon") {
+                    HStack(spacing: 8) {
+                        NumberStepper(value: $prefs.columns, range: 4...12)
+                        Image(systemName: "xmark").font(.system(size: 11)).foregroundStyle(.secondary)
+                        NumberStepper(value: $prefs.rows, range: 3...8)
+                    }
+                }
+                Row(title: "Wypełnij puste miejsca",
+                    note: "Ustawia aplikacje alfabetycznie, także w folderach, bez dziur między nimi.",
+                    divider: false) {
+                    SmallButton(title: "Uporządkuj") { controller.reorganize() }
+                }
+            }
+            Card {
+                Row(title: "Ukryj nazwy", divider: false) {
+                    Switch(isOn: Binding(get: { !prefs.showNames }, set: { prefs.showNames = !$0 }))
+                }
+            }
+        }
+        Section_(title: "Tło") {
+            Card {
+                Row(title: "Rodzaj", divider: false) {
+                    HStack(spacing: 14) {
+                        Radio(title: "Tapeta systemowa", on: prefs.background == .wallpaper) { prefs.background = .wallpaper }
+                        Radio(title: "Efekt szkła", on: prefs.background == .glass) { prefs.background = .glass }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct Radio: View {
+    let title: String
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle().fill(on ? Color.accentColor : Color.primary.opacity(0.12)).frame(width: 14, height: 14)
+                    if on { Circle().fill(.white).frame(width: 5, height: 5) }
+                }
+                Text(title).font(.system(size: 13))
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ModeThumb: View {
+    let mode: DisplayMode
+    let selected: Bool
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.2, green: 0.25, blue: 0.7), Color(red: 0.12, green: 0.45, blue: 0.85)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                if mode == .window {
+                    RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.15).opacity(0.85)).padding(.horizontal, 9).padding(.vertical, 7)
+                }
+                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        GridRow { ForEach(0..<6, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 1).fill(.white.opacity(mode == .window ? 0.55 : 0.85))
+                                .frame(width: 4, height: 4)
+                        } }
+                    }
+                }
+            }
+            .frame(width: 80, height: 52)
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2).padding(-3))
+            Text(mode.title).font(.system(size: 13)).foregroundStyle(selected ? .primary : .secondary)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// "7 ⌃⌄" box like the reference's grid fields.
+private struct NumberStepper: View {
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("\(value)").font(.system(size: 13).monospacedDigit()).frame(width: 26)
+            VStack(spacing: 0) {
+                Button { value = min(range.upperBound, value + 1) } label: {
+                    Image(systemName: "chevron.up").font(.system(size: 7, weight: .bold)).frame(width: 14, height: 9)
+                }
+                Button { value = max(range.lowerBound, value - 1) } label: {
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).frame(width: 14, height: 9)
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.leading, 6).padding(.trailing, 3)
+        .frame(height: 22)
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.1)))
+    }
+}
+
+// MARK: - Apps
+
+private struct AppsTab: View {
+    @ObservedObject var prefs: Prefs
+    @ObservedObject var store: LayoutStore
+    @State private var selected: String?
+
+    var body: some View {
+        Section_(title: "Źródła aplikacji") {
+            Card {
+                sourceRow("Aplikacje", "Domyślna ścieżka", path: nil)
+                ForEach(prefs.extraSources, id: \.self) { path in
+                    sourceRow((path as NSString).lastPathComponent, path, path: path)
+                }
+                Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+                HStack(spacing: 0) {
+                    Button { addSource() } label: { Image(systemName: "plus").frame(width: 24, height: 22) }
+                    Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 13)
+                    Button {
+                        if let selected { prefs.extraSources.removeAll { $0 == selected } }
+                        selected = nil
+                    } label: { Image(systemName: "minus").frame(width: 24, height: 22) }
+                        .disabled(selected == nil)
+                    Spacer()
+                }
+                .font(.system(size: 12))
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+            }
+        }
+        Section_(title: "Ukryte aplikacje") {
+            Card {
+                Row(title: "Pokazuj ukryte w wyszukiwaniu", divider: false) { Switch(isOn: $prefs.showHiddenInSearch) }
+            }
+            Card {
+                if store.hiddenItems.isEmpty {
+                    VStack(spacing: 5) {
+                        Text("Brak aplikacji").font(.system(size: 13, weight: .medium))
+                        Text("Kliknij aplikację prawym przyciskiem, żeby ją ukryć")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 160)
+                } else {
+                    ForEach(Array(store.hiddenItems.enumerated()), id: \.element.id) { i, item in
+                        Row(title: item.name, divider: i < store.hiddenItems.count - 1) {
+                            SmallButton(title: "Pokaż") { store.unhide(item.id) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func sourceRow(_ title: String, _ subtitle: String, path: String?) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: "folder.fill").foregroundStyle(Color(red: 0.4, green: 0.72, blue: 1)).font(.system(size: 16))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13))
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(selected == path && path != nil ? Color.accentColor.opacity(0.25) : .clear)
+        .contentShape(Rectangle())
+        .onTapGesture { if path != nil { selected = path } }
+    }
+
+    private func addSource() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Dodaj"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls where !prefs.extraSources.contains(url.path) {
+            prefs.extraSources.append(url.path)
+        }
+    }
+}
+
+// MARK: - Advanced
+
+private struct AdvancedTab: View {
+    @ObservedObject var prefs: Prefs
+    @ObservedObject var store: LayoutStore
+    let controller: LauncherController
+    @State private var confirmReset = false
+    @State private var message: String?
+
+    var body: some View {
+        Section_(title: "Zachowanie") {
+            Card {
+                Row(title: "Pokazuj Polanę na") {
+                    ValueMenu(selection: $prefs.screen, options: ScreenChoice.allCases.map { ($0, $0.title) })
+                }
+                Row(title: "Powrót na pierwszą stronę",
+                    note: "Otwieraj od pierwszej strony albo tam, gdzie skończyłeś przy ponownym otwarciu Polany") {
+                    ValueMenu(selection: $prefs.returnAfter,
+                              options: [(0, "Zawsze"), (1, "Po 1 minucie"), (5, "Po 5 minutach"),
+                                        (15, "Po 15 minutach"), (-1, "Nigdy")])
+                }
+                Row(title: "Klik w puste miejsce zamyka") { Switch(isOn: $prefs.clickEmptyToClose) }
+                Row(title: "Przytrzymaj Option, by usuwać", divider: false) { Switch(isOn: $prefs.optionToUninstall) }
+            }
+        }
+        Section_(title: "Układ") {
+            Card {
+                Row(title: "Kopia układu",
+                    note: message ?? "Importuj albo eksportuj układ Polany, żeby zrobić kopię, przywrócić ją albo przenieść na inny Mac") {
+                    EmptyView()
+                }
+                HStack(spacing: 8) {
+                    Spacer()
+                    SmallButton(title: "Importuj") { importLayout() }
+                    SmallButton(title: "Eksportuj") { exportLayout() }
+                }
+                .padding(.horizontal, 11).frame(height: 44)
+            }
+            Card {
+                Row(title: "Uporządkuj układ", note: "Uporządkuj alfabetycznie albo wróć do układu domyślnego") {
+                    EmptyView()
+                }
+                HStack(spacing: 8) {
+                    Spacer()
+                    SmallButton(title: "Przywróć domyślny", role: .destructive) { confirmReset = true }
+                    SmallButton(title: "Uporządkuj") { controller.reorganize() }
+                }
+                .padding(.horizontal, 11).frame(height: 44)
+            }
+        }
+        .confirmationDialog("Przywrócić domyślny układ ikon?", isPresented: $confirmReset) {
+            Button("Przywróć", role: .destructive) {
+                prefs.sortMode = .custom
+                store.sortMode = .custom
+                store.resetLayout()
+            }
+        } message: {
+            Text("Twoja kolejność ikon, foldery i lista ukrytych aplikacji zostaną wyczyszczone. Narzędzia trafią do folderu „Inne”.")
+        }
+    }
+
+    private func exportLayout() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Polana-uklad.json"
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url, let data = store.exportLayout() else { return }
+        do {
+            try data.write(to: url)
+            message = "Zapisano: \(url.lastPathComponent)"
+        } catch {
+            message = "Nie udało się zapisać: \(error.localizedDescription)"
+        }
+    }
+
+    private func importLayout() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        message = store.importLayout(data) ? "Wczytano układ z \(url.lastPathComponent)" : "To nie jest plik układu Polany."
+    }
+}
+
+// MARK: - About
+
+private struct AboutTab: View {
+    private var layoutFile: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Polana/layout.json")
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112)
+                .overlay(alignment: .topTrailing) {
+                    Text("Nasza").font(.system(size: 10, weight: .semibold)).foregroundStyle(.black)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(.white))
+                        .overlay(Capsule().strokeBorder(.black.opacity(0.15)))
+                        .offset(x: 6, y: 4)
+                }
+            Text("Polana").font(.system(size: 20, weight: .semibold)).padding(.top, 4)
+            Text(version)
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Capsule().fill(Color.primary.opacity(0.08)))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 14)
+        .padding(.bottom, 22)
+        Card {
+            Row(title: "Podpis") { Text("Developer ID").font(.system(size: 13)).foregroundStyle(Color.accentColor) }
+            Row(title: "Układ ikon") {
+                Button("layout.json") { NSWorkspace.shared.activateFileViewerSelecting([layoutFile]) }
+                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+            }
+            Row(title: "Projekt", divider: false) {
+                Button("~/Developer/Polana") {
+                    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer/Polana")
+                    NSWorkspace.shared.open(dir)
+                }
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+            }
+        }
+        Text("Nasz własny Launchpad. Tylko dla nas.")
+            .font(.system(size: 13)).foregroundStyle(Color.accentColor)
+            .frame(maxWidth: .infinity).padding(.top, 14)
+        Text("© 2026 Polana")
+            .font(.system(size: 12)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity).padding(.top, 12)
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "?")(\(info?["CFBundleVersion"] as? String ?? "?"))"
+    }
+}
+
+private struct AboutFooter: View {
+    @ObservedObject var store: LayoutStore
+    let controller: LauncherController
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
+            HStack(spacing: 0) {
+                Spacer()
+                HStack(spacing: 0) {
+                    Button("Odśwież") { store.refreshInBackground {} }.padding(.horizontal, 10)
+                    Rectangle().fill(Color.primary.opacity(0.2)).frame(width: 1, height: 13)
+                    Button("Uruchom ponownie") { controller.restart() }.padding(.horizontal, 10)
+                }
+                .font(.system(size: 13))
+                .buttonStyle(.plain)
+                .frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.09)))
+            }
+            .padding(.horizontal, 22).frame(height: 54)
+        }
     }
 }

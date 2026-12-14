@@ -14,7 +14,13 @@ enum PolanaMain {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+/// Borderless settings panel that can still take the keyboard.
+final class SettingsPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let prefs = Prefs.shared
     let store = LayoutStore()
     lazy var launcher = LauncherController(store: store, prefs: prefs)
@@ -22,7 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var hotKey: HotKey?
     let keyTap = LaunchKeyTap()
-    private var settingsWindow: NSWindow?
+    private var settingsWindow: NSPanel?
+    private var cornerMonitor: Any?
+    private var cornerArmed = true
+    private var recentItems: [NSMenuItem] = []
     private var launchedAsLoginItem = false
     private var cancellables = Set<AnyCancellable>()
 
@@ -37,6 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMainMenu()
         buildStatusItem()
+        store.sortMode = prefs.sortMode
+        store.extraSources = prefs.extraSources
+        applyAppearance()
         store.refresh()
         launcher.onOpenSettings = { [weak self] in self?.openSettings() }
         launcher.prewarm()
@@ -61,10 +73,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] on in on ? self?.keyTap.enable() : self?.keyTap.disable() }
             .store(in: &cancellables)
-        prefs.$hotKeyPreset
+        prefs.$shortcut
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyHotKey() }
+            .store(in: &cancellables)
+        prefs.$showMenuBarIcon
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] on in self?.statusItem?.isVisible = on }
+            .store(in: &cancellables)
+        prefs.$appearance
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyAppearance() }
+            .store(in: &cancellables)
+        prefs.$extraSources
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] paths in
+                self?.store.extraSources = paths
+                self?.store.refreshInBackground {}
+            }
+            .store(in: &cancellables)
+        // Window mode or background picked in settings: show it right away.
+        Publishers.Merge3(prefs.$displayMode.map { _ in () }, prefs.$background.map { _ in () },
+                          prefs.$hideDock.map { _ in () })
+            .dropFirst(3)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.launcher.reopen() }
+            .store(in: &cancellables)
+        prefs.$hotCorner
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] corner in self?.setHotCorner(corner) }
             .store(in: &cancellables)
 
         // New apps installed while Polana is closed show up on the next open,
@@ -94,28 +135,132 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettings() {
-        launcher.hide(animated: false)
         if settingsWindow == nil {
-            let controller = NSHostingController(rootView: SettingsView(prefs: prefs, store: store))
-            let window = NSWindow(contentViewController: controller)
-            window.title = "Ustawienia Polany"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.center()
-            settingsWindow = window
+            let host = NSHostingView(rootView: SettingsView(prefs: prefs, store: store, controller: launcher,
+                                                            onClose: { [weak self] in self?.closeSettings() },
+                                                            onResize: { [weak self] h in self?.resizeSettings(to: h) }))
+            host.frame = NSRect(x: 0, y: 0, width: 400, height: SettingsTab.general.height)
+            let panel = SettingsPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                      backing: .buffered, defer: false)
+            panel.contentView = host
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = true
+            panel.isMovableByWindowBackground = true
+            panel.isReleasedWhenClosed = false
+            panel.becomesKeyOnlyIfNeeded = false
+            panel.hidesOnDeactivate = false
+            settingsWindow = panel
+            launcher.companionWindow = panel
         }
-        NSApp.activate()
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        guard let panel = settingsWindow else { return }
+        // Over the launcher when it is open, like LaunchOS; on its own otherwise.
+        panel.level = NSWindow.Level(rawValue: launcher.launcherLevel.rawValue + 1)
+        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+        if let f = screen?.visibleFrame, !panel.isVisible {
+            panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.midY - panel.frame.height / 2))
+        }
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Each tab has its own height; keep the top edge where it is.
+    private func resizeSettings(to height: CGFloat) {
+        guard let panel = settingsWindow else { return }
+        var f = panel.frame
+        f.origin.y += f.height - height
+        f.size.height = height
+        panel.setFrame(f, display: true, animate: true)
+    }
+
+    private func closeSettings() {
+        settingsWindow?.orderOut(nil)
+        launcher.regainFocus()
+    }
+
+    private func applyAppearance() {
+        switch prefs.appearance {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
     }
 
     private func applyHotKey() {
         hotKey?.unregister()
         hotKey = nil
-        let preset = HotKeyPreset.all[prefs.hotKeyPreset]
-        guard let code = preset.keyCode else { return }
-        hotKey = HotKey(keyCode: code, modifiers: preset.modifiers) { [weak self] in
+        guard let s = prefs.shortcut else { return }
+        hotKey = HotKey(keyCode: s.keyCode, modifiers: s.modifiers) { [weak self] in
             self?.launcher.toggle()
         }
+    }
+
+    // MARK: - Hot corner
+
+    /// Watching the pointer needs no permission; fires once per visit to the corner.
+    private func setHotCorner(_ corner: HotCorner) {
+        if let cornerMonitor { NSEvent.removeMonitor(cornerMonitor) }
+        cornerMonitor = nil
+        guard corner != .off else { return }
+        cornerMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            self?.checkCorner()
+        }
+    }
+
+    private func checkCorner() {
+        let p = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(p, $0.frame, false) }) else { return }
+        let f = screen.frame, edge: CGFloat = 3
+        let left = p.x <= f.minX + edge, right = p.x >= f.maxX - edge - 1
+        let bottom = p.y <= f.minY + edge, top = p.y >= f.maxY - edge - 1
+        let inCorner: Bool
+        switch prefs.hotCorner {
+        case .off: inCorner = false
+        case .topLeft: inCorner = top && left
+        case .topRight: inCorner = top && right
+        case .bottomLeft: inCorner = bottom && left
+        case .bottomRight: inCorner = bottom && right
+        }
+        guard inCorner else { cornerArmed = true; return }
+        guard cornerArmed else { return }
+        let flags = NSEvent.modifierFlags
+        let needed: NSEvent.ModifierFlags? = [nil, .command, .option, .control, .shift][min(4, max(0, prefs.hotCornerModifier))]
+        if let needed, !flags.contains(needed) { return }
+        cornerArmed = false
+        launcher.toggle()
+    }
+
+    // MARK: - Recent apps in the menu bar menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        recentItems.forEach { menu.removeItem($0) }
+        recentItems = []
+        let recent = store.allVisibleApps
+            .filter { $0.lastOpened != nil }
+            .sorted { ($0.lastOpened ?? .distantPast) > ($1.lastOpened ?? .distantPast) }
+            .prefix(6)
+        guard !recent.isEmpty else { return }
+        var index = 0
+        let header = NSMenuItem.sectionHeader(title: "Ostatnie")
+        menu.insertItem(header, at: index); index += 1
+        recentItems.append(header)
+        for app in recent {
+            let item = NSMenuItem(title: app.name, action: #selector(openRecent(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = app.url
+            let icon = IconCache.shared.icon(for: app).copy() as! NSImage
+            icon.size = NSSize(width: 16, height: 16)
+            item.image = icon
+            menu.insertItem(item, at: index); index += 1
+            recentItems.append(item)
+        }
+        let sep = NSMenuItem.separator()
+        menu.insertItem(sep, at: index)
+        recentItems.append(sep)
+    }
+
+    @objc private func openRecent(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     // MARK: - Menus
@@ -124,6 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "square.grid.3x3.fill", accessibilityDescription: "Polana")
         let menu = NSMenu()
+        menu.delegate = self
         menu.addItem(withTitle: "Otwórz Polanę", action: #selector(showLauncher), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Odśwież listę aplikacji", action: #selector(refreshApps), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -131,6 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Zakończ Polanę", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
+        item.isVisible = prefs.showMenuBarIcon
         statusItem = item
     }
 

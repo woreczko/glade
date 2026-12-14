@@ -35,6 +35,9 @@ final class LayoutStore: ObservableObject {
     private var folders: [String: SavedFolder] = [:]
     private var hidden: Set<String> = []
     private let fileURL: URL
+    /// Set by the app: how the grid is sorted and where else to look for apps.
+    var sortMode: SortMode = .custom { didSet { if sortMode != oldValue { rebuild() } } }
+    var extraSources: [String] = []
 
     private struct SavedFolder: Codable {
         var name: String
@@ -76,13 +79,14 @@ final class LayoutStore: ObservableObject {
     // MARK: - Scanning
 
     func refresh() {
-        apply(AppCatalog.scan())
+        apply(AppCatalog.scan(extraRoots: extraSources))
     }
 
     /// Same as refresh, but the disk scan runs off the main thread so opening stays instant.
     func refreshInBackground(then done: (() -> Void)? = nil) {
+        let extra = extraSources
         Task.detached(priority: .userInitiated) {
-            let scanned = AppCatalog.scan()
+            let scanned = AppCatalog.scan(extraRoots: extra)
             await MainActor.run {
                 var t = Transaction()
                 t.disablesAnimations = true
@@ -220,6 +224,49 @@ final class LayoutStore: ObservableObject {
         save()
     }
 
+    /// Hidden apps too, for "show hidden apps in search".
+    var hiddenApps: [AppItem] { hiddenItems }
+
+    /// Make what is on screen now (for example sorted by name) the saved custom order.
+    func adoptDisplayedOrder() {
+        let shown = entries.map(\.id)
+        let shownSet = Set(shown)
+        order = shown + order.filter { !shownSet.contains($0) }
+        save()
+    }
+
+    /// One-off tidy up: everything alphabetical, folders included.
+    func reorganizeByName() {
+        let previous = sortMode
+        sortMode = .name
+        adoptDisplayedOrder()
+        for id in folders.keys {
+            folders[id]?.apps.sort { a, b in
+                (all[a]?.name ?? a).localizedStandardCompare(all[b]?.name ?? b) == .orderedAscending
+            }
+        }
+        sortMode = previous
+        rebuild()
+        save()
+    }
+
+    func exportLayout() -> Data? {
+        let saved = Saved(order: order, hidden: Array(hidden).sorted(), folders: folders)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? encoder.encode(saved)
+    }
+
+    func importLayout(_ data: Data) -> Bool {
+        guard let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return false }
+        order = saved.order
+        hidden = Set(saved.hidden)
+        folders = saved.folders ?? [:]
+        apply(Array(all.values))
+        save()
+        return true
+    }
+
     // MARK: - Private
 
     private func snapshot() -> String {
@@ -257,6 +304,7 @@ final class LayoutStore: ObservableObject {
                 newEntries.append(.app(app))
             }
         }
+        if sortMode != .custom { newEntries.sort(by: sortKey) }
         if newEntries != entries { entries = newEntries }
 
         let visibleApps = newEntries.flatMap { entry -> [AppItem] in
@@ -298,6 +346,31 @@ final class LayoutStore: ObservableObject {
             order.append(id)
         } else {
             order += utilities.map(\.id)
+        }
+    }
+
+    private func sortKey(_ a: GridEntry, _ b: GridEntry) -> Bool {
+        func name(_ e: GridEntry) -> String {
+            switch e { case .app(let x): x.name; case .folder(let f): f.name }
+        }
+        func date(_ e: GridEntry, _ pick: (AppItem) -> Date?) -> Date {
+            switch e {
+            case .app(let x): pick(x) ?? .distantPast
+            case .folder(let f): f.apps.compactMap(pick).max() ?? .distantPast
+            }
+        }
+        switch sortMode {
+        case .custom, .name:
+            return name(a).localizedStandardCompare(name(b)) == .orderedAscending
+        case .dateAdded:
+            return date(a, \.dateAdded) > date(b, \.dateAdded)
+        case .lastOpened:
+            return date(a, \.lastOpened) > date(b, \.lastOpened)
+        case .mostUsed:
+            func uses(_ e: GridEntry) -> Int {
+                switch e { case .app(let x): x.useCount; case .folder(let f): f.apps.map(\.useCount).reduce(0, +) }
+            }
+            return uses(a) > uses(b)
         }
     }
 

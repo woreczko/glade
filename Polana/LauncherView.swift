@@ -103,7 +103,7 @@ struct LauncherView: View {
                     if state.query.isEmpty {
                         // The strip is Equatable, so moving it never re-renders the 140+ icons.
                         PagerStrip(entries: store.entries, metrics: m, draggingID: state.draggingID,
-                                   mergeTargetID: state.mergeTargetID,
+                                   mergeTargetID: state.mergeTargetID, optionHeld: state.optionHeld,
                                    pageCount: controller.pageCount, controller: controller)
                             .equatable()
                             .offset(x: -CGFloat(state.page) * m.size.width + state.scrollOffset)
@@ -144,6 +144,7 @@ struct LauncherView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .coordinateSpace(name: "root")
+            .clipShape(RoundedRectangle(cornerRadius: state.windowMode ? 30 : 0, style: .continuous))
         }
         .ignoresSafeArea()
         .onChange(of: state.focusTick) { searchFocused = true }
@@ -162,7 +163,9 @@ struct LauncherView: View {
             if prefs.background == .wallpaper, let image = state.background {
                 Image(nsImage: image)
                     .resizable()
+                    .scaledToFill()
                     .frame(width: m.size.width, height: m.size.height)
+                    .clipped()
                     .transition(.opacity)
             } else {
                 // Live blur only when there is no wallpaper image on top of it.
@@ -183,7 +186,7 @@ struct LauncherView: View {
                     controller.finishSwipe(controller.rubberBand(v.translation.width), velocity: v.velocity.width)
                 }
         )
-        .onTapGesture { controller.hide() }
+        .onTapGesture { controller.backgroundTapped() }
     }
 
     // MARK: - Search and dots
@@ -202,11 +205,57 @@ struct LauncherView: View {
                     state.selected = 0
                     if !state.query.isEmpty { controller.closeFolder() }
                 }
+            optionsMenu
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .frame(width: 280)
+        .frame(width: 300)
         .glassEffect(.regular, in: .capsule)
+    }
+
+    /// The "⋯" menu in the search field, like LaunchOS.
+    private var optionsMenu: some View {
+        Menu {
+            Button("Ustawienia…") { controller.onOpenSettings?() }
+                .keyboardShortcut(",", modifiers: .command)
+            Divider()
+            Section("Sortuj według") {
+                ForEach(SortMode.allCases) { mode in
+                    Toggle(mode.title, isOn: Binding(
+                        get: { prefs.sortMode == mode },
+                        set: { if $0 { controller.setSort(mode) } }))
+                }
+            }
+            Divider()
+            Menu("Tryb wyświetlania") {
+                ForEach(DisplayMode.allCases) { mode in
+                    Toggle(mode.title, isOn: Binding(
+                        get: { prefs.displayMode == mode },
+                        set: { if $0 { prefs.displayMode = mode; controller.reopen() } }))
+                }
+            }
+            Menu("Tło") {
+                ForEach(BackgroundStyle.allCases) { style in
+                    Toggle(style.title, isOn: Binding(
+                        get: { prefs.background == style },
+                        set: { if $0 { prefs.background = style; controller.reopen() } }))
+                }
+            }
+            Divider()
+            Button("Uporządkuj alfabetycznie") { controller.reorganize() }
+            Divider()
+            Button("Uruchom ponownie") { controller.restart() }
+            Button("Zakończ") { NSApp.terminate(nil) }
+                .keyboardShortcut("q", modifiers: .command)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 16))
+                .foregroundStyle(.white.opacity(0.85))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 
     private var pageDots: some View {
@@ -229,12 +278,13 @@ struct PagerStrip: View, Equatable {
     let metrics: GridMetrics
     let draggingID: String?
     let mergeTargetID: String?
+    let optionHeld: Bool
     let pageCount: Int
     let controller: LauncherController
 
     static func == (a: PagerStrip, b: PagerStrip) -> Bool {
         a.entries == b.entries && a.metrics == b.metrics && a.draggingID == b.draggingID
-            && a.mergeTargetID == b.mergeTargetID && a.pageCount == b.pageCount
+            && a.mergeTargetID == b.mergeTargetID && a.optionHeld == b.optionHeld && a.pageCount == b.pageCount
     }
 
     var body: some View {
@@ -248,7 +298,7 @@ struct PagerStrip: View, Equatable {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 EntryCell(entry: entry, style: style, metrics: metrics, controller: controller,
                           folders: folders, hiddenForDrag: draggingID == entry.id,
-                          isMergeTarget: mergeTargetID == entry.id)
+                          isMergeTarget: mergeTargetID == entry.id, showDelete: optionHeld)
                     .position(metrics.center(index))
             }
         }
@@ -305,9 +355,32 @@ struct EntryCell: View {
     let folders: [FolderItem]
     let hiddenForDrag: Bool
     let isMergeTarget: Bool
+    let showDelete: Bool
+
+    private var deletable: AppItem? {
+        if case .app(let a) = entry, !a.isSystem { return a }
+        return nil
+    }
 
     var body: some View {
         image
+            .overlay(alignment: .topLeading) {
+                // Hold Option: an × on every app that can go to the Trash, like the old Launchpad.
+                if showDelete, let app = deletable {
+                    Button { controller.trash(app) } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.black.opacity(0.75))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(.white.opacity(0.92)))
+                            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: style.iconRect.minX - 6, y: style.pad - 6)
+                    .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .rotationEffect(.degrees(showDelete && deletable != nil ? 1.2 : 0))
             .background {
                 // Grows under the icon you are about to drop onto, like Launchpad forming a folder.
                 if isMergeTarget {

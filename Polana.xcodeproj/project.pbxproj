@@ -11,6 +11,7 @@
 		30A399EFDEC5D8837D497E87 /* Prefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75AE9B6D5F88597CC925423 /* Prefs.swift */; };
 		3ACB6B6A955E8A2AB0A7CF8F /* LayoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95072BB9F1103333AB25FA1D /* LayoutStore.swift */; };
 		57C0F29F3A7D330B9626FB12 /* HotKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACFFA35DBEE2B17885C50697 /* HotKey.swift */; };
+		66D8059397F24937FF11B370 /* WallpaperSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF7CEC982ECE883D8F969ACC /* WallpaperSource.swift */; };
 		78D5ABE82D2667A80F162F27 /* CellRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6FE112D090E7740C42BA616 /* CellRenderer.swift */; };
 		A226291FF22747A83349436A /* PolanaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF128F4F685F4891AC538C07 /* PolanaApp.swift */; };
 		A661AA9E0EA00B2019E80074 /* LauncherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B67EA5DDA3DA8D16D5E16F5 /* LauncherView.swift */; };
@@ -28,6 +29,7 @@
 		ACFFA35DBEE2B17885C50697 /* HotKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKey.swift; sourceTree = "<group>"; };
 		B771BAD74C29348B21C95528 /* Polana.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Polana.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B795D1D463275FA837AE85F5 /* AppCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCatalog.swift; sourceTree = "<group>"; };
+		BF7CEC982ECE883D8F969ACC /* WallpaperSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperSource.swift; sourceTree = "<group>"; };
 		CC4E5C0C6653208406B33866 /* LaunchKeyTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchKeyTap.swift; sourceTree = "<group>"; };
 		D3DC025FF380204B991AC437 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DF128F4F685F4891AC538C07 /* PolanaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolanaApp.swift; sourceTree = "<group>"; };
@@ -68,6 +70,7 @@
 				DF128F4F685F4891AC538C07 /* PolanaApp.swift */,
 				F75AE9B6D5F88597CC925423 /* Prefs.swift */,
 				73013726C3A4F4547D7344E2 /* SettingsView.swift */,
+				BF7CEC982ECE883D8F969ACC /* WallpaperSource.swift */,
 			);
 			path = Polana;
 			sourceTree = "<group>";
@@ -153,6 +156,7 @@
 				A226291FF22747A83349436A /* PolanaApp.swift in Sources */,
 				30A399EFDEC5D8837D497E87 /* Prefs.swift in Sources */,
 				EA45240EDAAE2F1A884A5B5E /* SettingsView.swift in Sources */,
+				66D8059397F24937FF11B370 /* WallpaperSource.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -7,6 +7,9 @@ nonisolated struct AppItem: Identifiable, Hashable {
     let name: String
     let bundleID: String?
     let category: String?   // LSApplicationCategoryType, used to name new folders
+    let dateAdded: Date?
+    let lastOpened: Date?
+    let useCount: Int
 
     var isSystem: Bool { id.hasPrefix("/System/") }
     var isUtility: Bool { id.contains("/Utilities/") }
@@ -18,10 +21,10 @@ nonisolated enum AppCatalog {
         ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
     }
 
-    static func scan() -> [AppItem] {
+    static func scan(extraRoots: [String] = []) -> [AppItem] {
         var found: [AppItem] = []
         var seen = Set<String>()
-        for root in roots {
+        for root in roots + extraRoots {
             walk(URL(fileURLWithPath: root), depth: 0, found: &found, seen: &seen)
         }
         return found
@@ -43,11 +46,17 @@ nonisolated enum AppCatalog {
                 var name = FileManager.default.displayName(atPath: real.path)
                 if name.hasSuffix(".app") { name = String(name.dropLast(4)) }
                 let info = Bundle(url: real)?.infoDictionary
+                let values = try? entry.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
+                let md = MDItemCreateWithURL(kCFAllocatorDefault, real as CFURL)
+                let lastUsed = md.flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
+                let uses = md.flatMap { MDItemCopyAttribute($0, "kMDItemUseCount" as CFString) as? Int } ?? 0
                 found.append(AppItem(id: entry.standardizedFileURL.path,
                                      url: real,
                                      name: name,
                                      bundleID: info?["CFBundleIdentifier"] as? String,
-                                     category: info?["LSApplicationCategoryType"] as? String))
+                                     category: info?["LSApplicationCategoryType"] as? String,
+                                     dateAdded: values?.addedToDirectoryDate ?? values?.creationDate,
+                                     lastOpened: lastUsed, useCount: uses))
             } else if (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 walk(entry, depth: depth + 1, found: &found, seen: &seen)
             }

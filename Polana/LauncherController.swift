@@ -26,6 +26,8 @@ final class LauncherState: ObservableObject {
     @Published var folderDragID: String?
     @Published var folderDragPoint: CGPoint = .zero
     @Published var folderDragOutside = false
+    @Published var optionHeld = false
+    @Published var windowMode = false
     var screenSize = CGSize(width: 1440, height: 900)
 }
 
@@ -34,6 +36,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     let prefs: Prefs
     let state = LauncherState()
     var onOpenSettings: (() -> Void)?
+    /// A window that may take focus without closing the launcher (the settings panel).
+    weak var companionWindow: NSWindow?
+    var launcherLevel: NSWindow.Level { panel.level }
 
     private var panel: LauncherPanel!
     private var keyMonitor: Any?
@@ -43,10 +48,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     private var lastScrollTime: TimeInterval = 0
     private var wheelLockedUntil = Date.distantPast
     private var lastHidden = Date.distantPast
-    private var backgroundKey: String?
+    private var backgroundTaken: [CGDirectDisplayID: Date] = [:]
     private var edgeTimer: Timer?
     private var edgeDirection = 0
     private var suppressAutoHide = false
+    private var flagsMonitor: Any?
+    private var backgrounds: [CGDirectDisplayID: NSImage] = [:]
     private var mergeTimer: Timer?
     private var mergeCandidate: String?
 
@@ -65,7 +72,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
 
     func results() -> [AppItem] {
-        AppSearch.filter(store.allVisibleApps, query: state.query)
+        let pool = prefs.showHiddenInSearch ? store.allVisibleApps + store.hiddenApps : store.allVisibleApps
+        return AppSearch.filter(pool, query: state.query)
     }
 
     // MARK: - Show / hide
@@ -76,8 +84,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
     func show() {
         let mouse = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
-        else { return }
+        let mouseScreen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) })
+        let chosen = prefs.screen == .main ? NSScreen.screens.first : mouseScreen
+        guard let screen = chosen ?? NSScreen.main else { return }
 
         // Show what we already know at once; pick up newly installed apps a moment later.
         store.refreshInBackground { [weak self] in
@@ -85,7 +94,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
             if self.state.page > self.pageCount - 1 { self.state.page = self.pageCount - 1 }
             self.prewarm(for: screen)
         }
-        if Date().timeIntervalSince(lastHidden) > 300 { state.page = 0 }
+        let away = Date().timeIntervalSince(lastHidden)
+        if prefs.returnAfter == 0 || (prefs.returnAfter > 0 && away > Double(prefs.returnAfter) * 60) {
+            state.page = 0
+        }
         state.page = min(state.page, pageCount - 1)
         state.query = ""
         state.selected = 0
@@ -94,9 +106,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
         state.openFolderID = nil
         state.folderDragID = nil
         cancelMerge()
-        state.screenSize = screen.frame.size
+        state.optionHeld = false
+        let frame = launcherFrame(on: screen)
+        state.windowMode = prefs.displayMode == .window
+        state.screenSize = frame.size
 
-        panel.setFrame(screen.frame, display: false)
+        applyLevel()
+        panel.setFrame(frame, display: false)
         updateBackground(for: screen)
         state.shown = false
         panel.makeKeyAndOrderFront(nil)
@@ -118,7 +134,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
             guard let self, !self.state.shown else { return }
             self.panel.orderOut(nil)
             let otherWindows = NSApp.windows.contains {
-                $0 !== self.panel && $0.isVisible && $0.styleMask.contains(.titled)
+                $0 !== self.panel && $0.isVisible && ($0.styleMask.contains(.titled) || $0 === self.companionWindow)
             }
             if !otherWindows && NSApp.isActive { NSApp.hide(nil) }
         }
@@ -129,8 +145,72 @@ final class LauncherController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Full screen, or a large centered window like LaunchOS's window mode.
+    private func launcherFrame(on screen: NSScreen) -> NSRect {
+        guard prefs.displayMode == .window else { return screen.frame }
+        let v = screen.visibleFrame
+        let w = (v.width * 0.78).rounded(), h = (v.height * 0.84).rounded()
+        return NSRect(x: v.midX - w / 2, y: v.midY - h / 2, width: w, height: h)
+    }
+
+    /// Apply a look change right away: close and open again.
+    /// Above the Dock (covers it) or just under it, so the Dock stays usable.
+    func applyLevel() {
+        let key: CGWindowLevelKey = prefs.hideDock ? .mainMenuWindow : .dockWindow
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(key)) + (prefs.hideDock ? 1 : -1))
+        companionWindow?.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+    }
+
+    func reopen() {
+        applyLevel()
+        guard isShowing, let screen = panel.screen ?? NSScreen.main else { return }
+        let frame = launcherFrame(on: screen)
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
+            state.windowMode = prefs.displayMode == .window
+            state.screenSize = frame.size
+        }
+        panel.setFrame(frame, display: true, animate: false)
+        backgroundTaken = [:]
+        updateBackground(for: screen)
+    }
+
+    func restart() {
+        let path = Bundle.main.bundlePath
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 0.6; /usr/bin/open \"\(path)\""]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
+    func setSort(_ mode: SortMode) {
+        prefs.sortMode = mode
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.88)) { store.sortMode = mode }
+        go(to: 0)
+    }
+
+    func reorganize() {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.88)) {
+            prefs.sortMode = .custom
+            store.sortMode = .custom
+            store.reorganizeByName()
+        }
+        go(to: 0)
+    }
+
     func windowDidResignKey(_ notification: Notification) {
-        if isShowing && !suppressAutoHide && state.draggingID == nil { hide() }
+        guard isShowing, !suppressAutoHide, state.draggingID == nil else { return }
+        if companionWindow?.isVisible == true { return }
+        hide()
+    }
+
+    /// Settings closed while the launcher is still up: give it the keyboard back.
+    func regainFocus() {
+        if isShowing { panel.makeKey() }
+    }
+
+    func backgroundTapped() {
+        if prefs.clickEmptyToClose { hide() }
     }
 
     // MARK: - App actions
@@ -297,7 +377,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // MARK: - Dragging icons
 
     func dragChanged(_ entry: GridEntry, at point: CGPoint, metrics m: GridMetrics) {
-        if state.draggingID == nil { state.draggingID = entry.id }
+        if state.draggingID == nil {
+            // Moving icons by hand means a custom order from now on.
+            if prefs.sortMode != .custom {
+                store.adoptDisplayedOrder()
+                prefs.sortMode = .custom
+                store.sortMode = .custom
+            }
+            state.draggingID = entry.id
+        }
         state.dragPoint = point
         let edge = m.side * 0.75
         if point.x < edge {
@@ -398,6 +486,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
             guard let self, self.panel.isKeyWindow else { return event }
             return self.handleKey(event) ? nil : event
         }
+        flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            guard let self else { return event }
+            let held = self.prefs.optionToUninstall && event.modifierFlags.contains(.option)
+            if held != self.state.optionHeld {
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { self.state.optionHeld = held }
+            }
+            return event
+        }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
             self.handleScroll(event)
@@ -408,6 +504,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     private func removeMonitors() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        flagsMonitor = nil
         keyMonitor = nil
         scrollMonitor = nil
     }
@@ -417,7 +515,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
         if flags.contains(.command) {
             switch event.charactersIgnoringModifiers {
             case "q", "w": hide(); return true
-            case ",": hide(animated: false); onOpenSettings?(); return true
+            case ",": onOpenSettings?(); return true
+            default: break
+            }
+            switch event.keyCode {
+            case 126: go(to: 0); return true                  // ⌘↑ first page
+            case 125: go(to: pageCount - 1); return true      // ⌘↓ last page
             default: return false
             }
         }
@@ -537,47 +640,27 @@ final class LauncherController: NSObject, NSWindowDelegate {
         panel = p
     }
 
+    /// Show the last picture for this screen at once, then refresh it from the real wallpaper.
     private func updateBackground(for screen: NSScreen) {
         guard prefs.background == .wallpaper,
-              let url = NSWorkspace.shared.desktopImageURL(for: screen)
+              let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
         else {
             state.background = nil
-            backgroundKey = nil
             return
         }
+        state.background = backgrounds[displayID]
+        // The wallpaper rarely changes; don't take a new picture on every open.
+        if let taken = backgroundTaken[displayID], Date().timeIntervalSince(taken) < 120, state.background != nil { return }
+        backgroundTaken[displayID] = Date()
         let size = screen.frame.size
-        let key = "\(url.path)|\(Int(size.width))x\(Int(size.height))"
-        if key == backgroundKey, state.background != nil { return }
-        backgroundKey = key
-        state.background = nil
-        Task.detached(priority: .userInitiated) {
-            let cg = Wallpaper.blurred(url: url, size: size)
-            await MainActor.run {
-                guard self.backgroundKey == key, let cg else { return }
-                withAnimation(.easeOut(duration: 0.2)) {
-                    self.state.background = NSImage(cgImage: cg, size: size)
-                }
-            }
+        let fileURL = NSWorkspace.shared.desktopImageURL(for: screen)
+        Task {
+            let cg = await WallpaperSource.blurred(displayID: displayID, fileURL: fileURL, size: size)
+            guard let cg else { return }
+            let image = NSImage(cgImage: cg, size: size)
+            self.backgrounds[displayID] = image
+            withAnimation(.easeOut(duration: 0.25)) { self.state.background = image }
         }
     }
 }
 
-enum Wallpaper {
-    /// Desktop picture scaled to the screen, blurred and slightly saturated.
-    nonisolated static func blurred(url: URL, size: CGSize) -> CGImage? {
-        guard var image = CIImage(contentsOf: url), image.extent.width > 0 else { return nil }
-        let scale = max(size.width / image.extent.width, size.height / image.extent.height)
-        image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let e = image.extent
-        let crop = CGRect(x: e.midX - size.width / 2, y: e.midY - size.height / 2,
-                          width: size.width, height: size.height)
-        let output = image.clampedToExtent()
-            .applyingGaussianBlur(sigma: 40)
-            .applyingFilter("CIColorControls", parameters: [
-                kCIInputSaturationKey: 1.3,
-                kCIInputBrightnessKey: 0.0,
-            ])
-            .cropped(to: crop)
-        return CIContext().createCGImage(output, from: crop)
-    }
-}
