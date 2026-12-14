@@ -28,8 +28,8 @@ func whiteTile() {
     NSGraphicsContext.current!.saveGraphicsState(); tileShape.addClip()
     NSGradient(colors: [c(1, 1, 1), c(0.96, 0.97, 0.98)])!.draw(in: tileRect, angle: -90)
     // A soft round blue glow behind the panes.
-    NSGradient(colors: [c(0.45, 0.62, 1, 0.55), c(0.55, 0.7, 1, 0)])!
-        .draw(fromCenter: NSPoint(x: 512, y: 500), radius: 0, toCenter: NSPoint(x: 512, y: 500), radius: 380, options: [])
+    NSGradient(colors: [c(0.3, 0.5, 1, 0.85), c(0.4, 0.6, 1, 0.35), c(0.55, 0.7, 1, 0)], atLocations: [0, 0.55, 1], colorSpace: .sRGB)!
+        .draw(fromCenter: NSPoint(x: 512, y: 500), radius: 0, toCenter: NSPoint(x: 512, y: 500), radius: 400, options: [])
     NSGraphicsContext.current!.restoreGraphicsState()
 }
 
