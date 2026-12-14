@@ -204,7 +204,7 @@ private struct Loop<C: View>: View {
     var period: Double
     @ViewBuilder var content: (Double) -> C
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
+        TimelineView(.animation) { tl in
             content(tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period)
         }
     }
@@ -251,8 +251,12 @@ private struct DemoGrid: View {
 private struct DemoFolder: View {
     var body: some View {
         Loop(period: 4) { t in
+            // Each loop starts afresh: the two icons fade in apart, the folder fades out at the end,
+            // so nothing jumps back across the card when the loop restarts.
+            let appear = ease(t, 0, 0.1)
             let move = ease(t, 0.15, 0.45)
-            let merge = ease(t, 0.5, 0.62) * (1 - ease(t, 0.9, 0.98))
+            let merged = ease(t, 0.5, 0.62)
+            let folder = merged * (1 - ease(t, 0.86, 0.96))
             ZStack {
                 // The folder that appears.
                 RoundedRectangle(cornerRadius: 22 * 0.24 + (66 - 22 * 2 - 5) / 2, style: .continuous)
@@ -264,16 +268,16 @@ private struct DemoFolder: View {
                             Tile(color: tileColors[1], size: 22)
                         }
                     }
-                    .scaleEffect(0.7 + 0.3 * merge).opacity(merge)
-                Tile(color: tileColors[0], size: 52).opacity(1 - merge)
+                    .scaleEffect(0.7 + 0.3 * merged).opacity(folder)
+                Tile(color: tileColors[0], size: 52).opacity(appear * (1 - merged))
                 Tile(color: tileColors[1], size: 52)
                     .scaleEffect(1.1 - 0.1 * move)
                     .offset(x: 130 * (1 - move), y: 30 * (1 - move))
-                    .opacity(1 - merge)
+                    .opacity(appear * (1 - merged))
                 Image(systemName: "cursorarrow").font(.system(size: 22)).foregroundStyle(.white)
                     .shadow(radius: 2)
                     .offset(x: 130 * (1 - move) + 18, y: 30 * (1 - move) + 18)
-                    .opacity(1 - merge)
+                    .opacity(appear * (1 - merged))
             }
         }
     }
@@ -286,11 +290,13 @@ private struct DemoSearch: View {
         Loop(period: 4.5) { t in
             let typed = Int(ease(t, 0.1, 0.5) * Double(word.count) + 0.0001)
             let found = typed >= 2
+            let fade = 1 - ease(t, 0.86, 0.96)
             VStack(spacing: 26) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11))
-                    Text(String(word.prefix(typed)) + (Int(t * 9) % 2 == 0 ? "|" : " "))
-                        .font(.system(size: 13))
+                    // The typed word fades before the loop clears it; the caret keeps blinking.
+                    let typedText = Text(String(word.prefix(typed))).foregroundStyle(.white.opacity(fade))
+                    Text("\(typedText)\(Int(t * 9) % 2 == 0 ? "|" : " ")").font(.system(size: 13))
                     Spacer()
                 }
                 .foregroundStyle(.white)
@@ -304,10 +310,10 @@ private struct DemoSearch: View {
                             .background {
                                 if match && found {
                                     RoundedRectangle(cornerRadius: 52 * 0.24 + 6, style: .continuous)
-                                        .fill(Color(red: 0.02, green: 0.09, blue: 0.27).opacity(0.62))
+                                        .fill(Color(red: 0.02, green: 0.09, blue: 0.27).opacity(0.62 * fade))
                                 }
                             }
-                            .opacity(found && !match ? 0 : 1)
+                            .opacity(found && !match ? 1 - fade : 1)
                     }
                 }
                 .animation(.easeOut(duration: 0.25), value: found)
