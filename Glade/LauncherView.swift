@@ -341,11 +341,13 @@ struct ResultsGrid: View, Equatable {
                     .background {
                         if index == selected {
                             // A darker rounded frame just around the icon, like the old Launchpad.
-                            // The app art fills about 80% of the icon square; leave a thin margin around it.
-                            let side = (style.iconPt * 0.96).rounded()
-                            RoundedRectangle(cornerRadius: side * 0.25, style: .continuous)
-                                .fill(.black.opacity(0.24))
-                                .frame(width: side, height: side)
+                            // A dark frame of even width around the app art (about 80% of the icon square),
+                            // its corners following the icon's own rounded corners.
+                            let art = style.iconPt * 0.806
+                            let margin = (art * 0.11).rounded()
+                            RoundedRectangle(cornerRadius: art * 0.225 + margin, style: .continuous)
+                                .fill(.black.opacity(0.36))
+                                .frame(width: art + margin * 2, height: art + margin * 2)
                                 .offset(y: style.iconRect.midY.distance(to: style.size.height / 2))
                         }
                     }
