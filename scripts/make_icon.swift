@@ -2,6 +2,21 @@
 // frosted glass with a 2×2 of app tiles.
 // Usage: swift scripts/make_icon.swift <output.png>
 import AppKit
+
+/// The macOS icon shape: a superellipse, whose corners flow into the sides (not plain arcs).
+func squircle(_ r: NSRect, n: CGFloat = 5) -> NSBezierPath {
+    let p = NSBezierPath()
+    let a = r.width / 2, b = r.height / 2
+    for i in 0...720 {
+        let t = CGFloat(i) / 720 * 2 * .pi
+        let ct = cos(t), st = sin(t)
+        let x = r.midX + a * (ct < 0 ? -1 : 1) * pow(abs(ct), 2 / n)
+        let y = r.midY + b * (st < 0 ? -1 : 1) * pow(abs(st), 2 / n)
+        i == 0 ? p.move(to: NSPoint(x: x, y: y)) : p.line(to: NSPoint(x: x, y: y))
+    }
+    p.close()
+    return p
+}
 import CoreImage
 
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "icon_1024.png"
@@ -19,7 +34,7 @@ func draw(_ rep: NSBitmapImageRep, _ body: () -> Void) {
 }
 func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: a) }
 let tileRect = NSRect(x: 100, y: 100, width: 824, height: 824)
-let tileShape = NSBezierPath(roundedRect: tileRect, xRadius: 185, yRadius: 185)
+let tileShape = squircle(tileRect)
 
 /// White tile with a soft shadow.
 func whiteTile() {

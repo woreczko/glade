@@ -10,6 +10,7 @@
 		0EC584145595CC596E8D289F /* HotKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D39E5782A1B7F34EBFA9978 /* HotKey.swift */; };
 		275021BEF9C54E436C164682 /* LauncherController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4731D17171770EA3127545 /* LauncherController.swift */; };
 		31FB545A5F6E30C2C3F1C398 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 868C634F72438BF20E89CA12 /* Assets.xcassets */; };
+		34A841AD20410498849B48F1 /* Reports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF840A05C8523FDE0FE52B7 /* Reports.swift */; };
 		4FFA9B77B01B28BBCE633183 /* GladeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2555F19F622CCB6802DABDDC /* GladeApp.swift */; };
 		7C2E415C689024B7A2A8CCDF /* Welcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6083E9CE071C1FFA83E9B487 /* Welcome.swift */; };
 		7E6840A6EF2F82E7A66516B3 /* AppCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B0345ECB2EC2A4A2096377 /* AppCatalog.swift */; };
@@ -31,6 +32,7 @@
 		1513DB4002C56272A7D8D0EF /* LaunchKeyTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchKeyTap.swift; sourceTree = "<group>"; };
 		1D39E5782A1B7F34EBFA9978 /* HotKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKey.swift; sourceTree = "<group>"; };
 		2555F19F622CCB6802DABDDC /* GladeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GladeApp.swift; sourceTree = "<group>"; };
+		3BF840A05C8523FDE0FE52B7 /* Reports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reports.swift; sourceTree = "<group>"; };
 		4659511064E30334958B6F27 /* LauncherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherView.swift; sourceTree = "<group>"; };
 		54571FED10F021272D6417B2 /* AppIconSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconSwitcher.swift; sourceTree = "<group>"; };
 		59BE8F5B4719EC630A99861B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 				1513DB4002C56272A7D8D0EF /* LaunchKeyTap.swift */,
 				F5B7FE88FFEFCA652D4CFB2F /* LayoutStore.swift */,
 				FA9C0737B2A92EED1023F753 /* Prefs.swift */,
+				3BF840A05C8523FDE0FE52B7 /* Reports.swift */,
 				59BE8F5B4719EC630A99861B /* SettingsView.swift */,
 				AFA07B3C5530CF2AA0466E65 /* WallpaperSource.swift */,
 				6083E9CE071C1FFA83E9B487 /* Welcome.swift */,
@@ -185,6 +188,7 @@
 				B9581677E93E74FB6A25E454 /* LauncherView.swift in Sources */,
 				B5C90E52180286B0A1ECD018 /* LayoutStore.swift in Sources */,
 				85CC6AB639DA8954F675D7B4 /* Prefs.swift in Sources */,
+				34A841AD20410498849B48F1 /* Reports.swift in Sources */,
 				92A6A3E95FC2B89A7DE0E0EE /* SettingsView.swift in Sources */,
 				C97E33864C24477FF9494CF5 /* WallpaperSource.swift in Sources */,
 				7C2E415C689024B7A2A8CCDF /* Welcome.swift in Sources */,

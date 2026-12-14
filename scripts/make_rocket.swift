@@ -3,6 +3,21 @@
 // Usage: swift scripts/make_rocket.swift out.png
 import AppKit
 
+/// The macOS icon shape: a superellipse, whose corners flow into the sides (not plain arcs).
+func squircle(_ r: NSRect, n: CGFloat = 5) -> NSBezierPath {
+    let p = NSBezierPath()
+    let a = r.width / 2, b = r.height / 2
+    for i in 0...720 {
+        let t = CGFloat(i) / 720 * 2 * .pi
+        let ct = cos(t), st = sin(t)
+        let x = r.midX + a * (ct < 0 ? -1 : 1) * pow(abs(ct), 2 / n)
+        let y = r.midY + b * (st < 0 ? -1 : 1) * pow(abs(st), 2 / n)
+        i == 0 ? p.move(to: NSPoint(x: x, y: y)) : p.line(to: NSPoint(x: x, y: y))
+    }
+    p.close()
+    return p
+}
+
 let S: CGFloat = 1024
 func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor {
     NSColor(srgbRed: r, green: g, blue: b, alpha: a)
@@ -17,7 +32,7 @@ let ctx = NSGraphicsContext.current!.cgContext
 let center = NSPoint(x: 512, y: 512)
 
 // Outer rim: a thin dark ring with a drop shadow.
-let outer = NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 185, yRadius: 185)
+let outer = squircle(NSRect(x: 100, y: 100, width: 824, height: 824))
 let shadow = NSShadow()
 shadow.shadowColor = c(0, 0, 0, 0.22); shadow.shadowBlurRadius = 26; shadow.shadowOffset = NSSize(width: 0, height: -10)
 NSGraphicsContext.saveGraphicsState(); shadow.set(); c(0.55, 0.56, 0.58).setFill(); outer.fill()
@@ -42,7 +57,7 @@ for r in stride(from: CGFloat(20), to: 560, by: 6) {
 NSGraphicsContext.restoreGraphicsState()
 // The same thin light rim as the other Glade icons.
 c(1, 1, 1, 0.45).setStroke()
-let rim = NSBezierPath(roundedRect: NSRect(x: 102, y: 102, width: 820, height: 820), xRadius: 183, yRadius: 183)
+let rim = squircle(NSRect(x: 102, y: 102, width: 820, height: 820))
 rim.lineWidth = 4; rim.stroke()
 
 // Rocket: one flat dark silhouette, pointing to the upper right.

@@ -84,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.refresh()
         launcher.onOpenSettings = { [weak self] in self?.openSettings() }
         launcher.prewarm()
+        Reports.shared.start()
         if let mode = Welcome.pending() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showWelcome(mode) }
         }
@@ -174,6 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func showLauncher() { launcher.show() }
 
     @objc func openWelcome() { showWelcome(.full) }
+    @objc func reportBug() { Reports.askManual() }
+    @objc func sendFeedback() { Reports.askFeedback() }
 
     private var welcomeWindow: NSPanel?
 
@@ -366,6 +369,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: L("Odśwież listę aplikacji"), action: #selector(refreshApps), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Witaj w Glade…"), action: #selector(openWelcome), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Sprawdź aktualizacje…"), action: #selector(checkForUpdates), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L("Zgłoś błąd…"), action: #selector(reportBug), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Wyślij sugestię…"), action: #selector(sendFeedback), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: L("Ustawienia…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
