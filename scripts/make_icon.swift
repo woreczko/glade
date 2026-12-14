@@ -32,12 +32,14 @@ func whiteTile() {
 }
 
 /// Glass: blurred copy of `back` seen through `front`, pale tint, light rim.
-func glass(back: NSBitmapImageRep, front: NSBezierPath, tint: NSColor, blur: CGFloat = 34) {
+func glass(back: NSBitmapImageRep, front: NSBezierPath, tint: NSColor, blur: CGFloat = 40) {
     let ci = CIImage(bitmapImageRep: back)!
     let blurred = ci.clampedToExtent().applyingGaussianBlur(sigma: blur).cropped(to: ci.extent)
     let cg = CIContext().createCGImage(blurred, from: ci.extent)!
     NSGraphicsContext.current!.saveGraphicsState()
     front.addClip()
+    // Hide the sharp shape under the pane: only its blurred copy should show through.
+    c(0.97, 0.975, 0.985).setFill(); front.fill()
     tint.setFill(); front.fill()
     NSGraphicsContext.current!.cgContext.setAlpha(0.85)
     NSGraphicsContext.current!.cgContext.draw(cg, in: CGRect(x: 0, y: 0, width: S, height: S))
