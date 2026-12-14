@@ -36,9 +36,15 @@ struct SettingsView: View {
     var onResize: (CGFloat) -> Void = { _ in }
     @State private var tab: SettingsTab = .general
     @State private var closeHover = false
+    /// Measured heights; the window is resized to show the whole tab without scrolling.
+    @State private var headerHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+    @State private var footerHeight: CGFloat = 0
+    private var fittingHeight: CGFloat { (headerHeight + contentHeight + footerHeight).rounded(.up) }
 
     var body: some View {
         VStack(spacing: 0) {
+            VStack(spacing: 0) {
             HStack {
                 Button(action: onClose) {
                     Circle()
@@ -57,16 +63,15 @@ struct SettingsView: View {
 
             HStack(spacing: 0) {
                 ForEach(SettingsTab.allCases) { t in
-                    TabButton(tab: t, selected: tab == t) {
-                        tab = t
-                        onResize(t.height)
-                    }
+                    TabButton(tab: t, selected: tab == t) { tab = t }
                 }
             }
             .padding(.top, 2)
             .padding(.bottom, 7)
 
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -82,15 +87,20 @@ struct SettingsView: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 14)
                 .padding(.bottom, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollIndicators(.never)
 
-            switch tab {
-            case .general: GeneralFooter(store: store, controller: controller)
-            case .about: AboutFooter(store: store, controller: controller)
-            default: EmptyView()
+            Group {
+                switch tab {
+                case .general: GeneralFooter(store: store, controller: controller)
+                case .about: AboutFooter(store: store, controller: controller)
+                default: EmptyView()
+                }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
+        .onChange(of: fittingHeight) { _, h in if h > 100 { onResize(h) } }
         .frame(width: 400)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .windowBackgroundColor))

@@ -200,12 +200,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.makeKeyAndOrderFront(nil)
     }
 
-    /// Each tab has its own height; keep the top edge where it is.
-    private func resizeSettings(to height: CGFloat) {
+    /// The window fits the open tab (as much as the screen allows); keep the top edge where it is.
+    private func resizeSettings(to wanted: CGFloat) {
         guard let panel = settingsWindow else { return }
+        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let height = min(wanted, visible.height - 40)
+        guard abs(height - panel.frame.height) > 0.5 else { return }
         var f = panel.frame
         f.origin.y += f.height - height
         f.size.height = height
+        if f.minY < visible.minY + 20 { f.origin.y = visible.minY + 20 }
         panel.setFrame(f, display: true, animate: true)
     }
 
